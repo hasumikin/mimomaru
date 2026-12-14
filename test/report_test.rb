@@ -12,7 +12,7 @@ class ReportTest < Picotest::Test
 
   def test_alert_without_motion
     expected = "【みもまる】動きがありません\n" +
-      "11:00の時点で、2時間を超えて動きがありません。\n" +
+      "12月14日 11:00の時点で、2時間を超えて動きがありません。\n" +
       "今日はまだ動きがありません。"
     assert_equal(expected, Report.alert(@settings, @record, MIDNIGHT + 11 * 3600 + 1))
   end
@@ -25,7 +25,7 @@ class ReportTest < Picotest::Test
 
   def test_resume
     @record.last_motion = MIDNIGHT + 9 * 3600 + 300
-    expected = "【みもまる】活動を再開しました\n9:05に動きがありました。"
+    expected = "【みもまる】活動を再開しました\n12月14日 9:05に動きがありました。"
     assert_equal(expected, Report.resume(@settings, @record))
   end
 

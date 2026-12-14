@@ -4,14 +4,14 @@ module Report
     hours = settings.inactivity_limit / 360 / 10.0
     hours = hours.to_i if hours == hours.to_i
     lines = ["【みもまる】動きがありません"]
-    lines << "#{settings.clock(now)}の時点で、#{hours}時間を超えて動きがありません。"
+    lines << "#{date_and_clock(settings, now)}の時点で、#{hours}時間を超えて動きがありません。"
     lines << last_motion(settings, record)
     lines << "前回の無活動の通知から、動きがないままです。" if record.unresolved
     lines.join("\n")
   end
 
   def self.resume(settings, record)
-    "【みもまる】活動を再開しました\n#{settings.clock(record.last_motion)}に動きがありました。"
+    "【みもまる】活動を再開しました\n#{date_and_clock(settings, record.last_motion)}に動きがありました。"
   end
 
   def self.summary(settings, record)
@@ -41,6 +41,11 @@ module Report
     else
       "今日はまだ動きがありません。"
     end
+  end
+
+  # A message can arrive on a later day, so it needs the date
+  def self.date_and_clock(settings, epoch)
+    "#{month_day(settings.date(epoch))} #{settings.clock(epoch)}"
   end
 
   # "2026-12-04" -> "12月4日"

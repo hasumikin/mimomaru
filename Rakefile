@@ -1,7 +1,7 @@
 PICORUBY_ROOT = ENV["PICORUBY_ROOT"] || File.expand_path("../picoruby", __dir__)
 
 # The order matters: the device gets these files as one program.
-SOURCES = %w[settings day_record report monitor].map { |name| "#{__dir__}/src/#{name}.rb" }
+SOURCES = %w[settings day_record report monitor line outbox].map { |name| "#{__dir__}/src/#{name}.rb" }
 
 task default: :test
 
