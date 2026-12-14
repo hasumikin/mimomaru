@@ -5,6 +5,7 @@ require "machine"
 require "net/http"
 require "net/ntp"
 require "network"
+require "picorubyvm"
 require "random"
 require "time"
 require "watchdog"
@@ -41,7 +42,7 @@ class Mimomaru
     @heartbeat = Heartbeat.new
     @connection = Connection.new
     sender = LineSender.new(@dir, Proc.new { Net::HTTP.new(LineSender::HOST, 443) })
-    @app = App.new(settings, storage, @heartbeat, @connection, sender, @clock)
+    @app = App.new(settings, storage, @heartbeat, @connection, sender, @clock, Memory.new)
 
     # The shell stops a program on Ctrl-C without an exception, but it calls
     # this handler first

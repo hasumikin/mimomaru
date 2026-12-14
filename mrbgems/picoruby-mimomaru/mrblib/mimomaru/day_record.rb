@@ -9,6 +9,7 @@ class Mimomaru
     attr_accessor :stuck        # true if the sensor output stayed HIGH too long
     attr_accessor :reboots, :wifi_down, :send_errors
     attr_accessor :errors       # number of exceptions in the main task
+    attr_reader :free_block     # smallest value of the day in bytes, or nil
 
     # Return the record to use at startup.
     # saved is the Hash of the newest file, or nil if there is no file.
@@ -34,6 +35,7 @@ class Mimomaru
       @wifi_down = saved["wifi_down"] || 0
       @send_errors = saved["send_errors"] || 0
       @errors = saved["errors"] || 0
+      @free_block = saved["free_block"]
     end
 
     # The record of the next day takes over only the open alert.
@@ -51,6 +53,11 @@ class Mimomaru
       @hours[hour.to_s] = count + 1 if count < 60
     end
 
+    # bytes: the size of the largest free block of the RAM
+    def add_free_block(bytes)
+      @free_block = bytes if @free_block.nil? || bytes < @free_block
+    end
+
     def to_h
       {
         "date" => @date,
@@ -64,7 +71,8 @@ class Mimomaru
         "reboots" => @reboots,
         "wifi_down" => @wifi_down,
         "send_errors" => @send_errors,
-        "errors" => @errors
+        "errors" => @errors,
+        "free_block" => @free_block
       }
     end
   end

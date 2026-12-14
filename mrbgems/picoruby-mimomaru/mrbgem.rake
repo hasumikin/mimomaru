@@ -12,6 +12,7 @@ MRuby::Gem::Specification.new('picoruby-mimomaru') do |spec|
   spec.add_dependency 'picoruby-net-http'
   spec.add_dependency 'picoruby-net-ntp'
   spec.add_dependency 'picoruby-network'
+  spec.add_dependency 'picoruby-picorubyvm'
   spec.add_dependency 'picoruby-random'
   spec.add_dependency 'picoruby-time'
   spec.add_dependency 'picoruby-watchdog'

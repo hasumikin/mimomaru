@@ -34,6 +34,14 @@ class Mimomaru
     end
   end
 
+  class Memory
+    # The size of the largest free block. A request to LINE needs a block of
+    # about 9 KB for ca.pem.
+    def free_block
+      PicoRubyVM.memory_statistics[:max_free]
+    end
+  end
+
   class Connection
     NTP_HOST = "pool.ntp.org"
 

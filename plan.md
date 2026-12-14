@@ -173,8 +173,9 @@
 
   - その日の記録の例
     ```json
-    {"date":"2026-12-14","started_at":1797174000,"last_motion":1797212700,"hours":{"9":12,"10":31},"alerted":false,"unresolved":null,"summary":false,"stuck":false,"reboots":0,"wifi_down":1,"send_errors":0,"errors":0}
+    {"date":"2026-12-14","started_at":1797174000,"last_motion":1797212700,"hours":{"9":12,"10":31},"alerted":false,"unresolved":null,"summary":false,"stuck":false,"reboots":0,"wifi_down":1,"send_errors":0,"errors":0,"free_block":180000}
     ```
+    - `free_block`は、連続したRAMの空き（バイト）の、その日の最小値。1分ごとに測る
   - 未送信の通知の例
     ```json
     [{"key":"UUID","kind":"alert","at":1797206400,"text":"..."}]
@@ -216,7 +217,7 @@
 ## 検討事項
 - 長時間動かしても、CAファイルを読めることを試運転で確かめる
   - `ca_file`は接続のたびにファイル全体をRAMに読む。CA 5個で約9KBの連続した空きが必要
-  - ヒープが分断されると、空きの合計が足りていても`NoMemoryError`になる。`PicoRubyVM.memory_statistics`の`max_free`を記録する
+  - ヒープが分断されると、空きの合計が足りていても`NoMemoryError`になる。日別の記録の`free_block`が、日ごとに減り続けないことを見る
 - 実際に置く高さ、向き、距離で、母が通ったときにSB412Aが検出することを確かめる
 - 長時間動かしても、GPIO16がHighに固着しないことを試運転で確かめる。固着すると活動が続いているように見え、無活動の通知が届かない
 - 本体の処理が`NoMemoryError`などで止まったとき、watchdogで再起動して復旧することを試運転で確かめる

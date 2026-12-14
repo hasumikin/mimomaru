@@ -11,6 +11,10 @@ class AppTest < Picotest::Test
     end
   end
 
+  class FakeMemory
+    attr_accessor :free_block
+  end
+
   class FakeConnection
     attr_accessor :connected, :works, :attempts, :syncs
 
@@ -61,6 +65,8 @@ class AppTest < Picotest::Test
     @clock = FakeClock.new
     @connection = FakeConnection.new
     @sender = FakeSender.new
+    @memory = FakeMemory.new
+    @memory.free_block = 1000
     boot(at(8, 0))
   end
 
@@ -94,7 +100,7 @@ class AppTest < Picotest::Test
     @clock.now = now
     @storage = Mimomaru::Storage.new(DIR)
     @heartbeat = Mimomaru::Heartbeat.new
-    @app = Mimomaru::App.new(@settings, @storage, @heartbeat, @connection, @sender, @clock)
+    @app = Mimomaru::App.new(@settings, @storage, @heartbeat, @connection, @sender, @clock, @memory)
     @app.start
   end
 
@@ -167,6 +173,24 @@ class AppTest < Picotest::Test
     assert_equal(["2026-12-14.json", "2026-12-15.json"], log_files)
     assert_equal(1, @connection.syncs)
     assert_equal("2026-12-15", @storage.newest_record["date"])
+  end
+
+  def test_free_block
+    cycle(at(8, 0))
+    assert_equal(1000, @app.monitor.record.free_block)
+    @memory.free_block = 700
+    cycle(at(8, 0, 59))
+    assert_equal(1000, @app.monitor.record.free_block)
+    cycle(at(8, 1))
+    @memory.free_block = 900
+    cycle(at(8, 2))
+    assert_equal(700, @app.monitor.record.free_block)
+    cycle(at(8, 10))
+    boot(at(8, 11))
+    cycle(at(8, 11))
+    assert_equal(700, @app.monitor.record.free_block)
+    cycle(at(0, 0, 1, 1))
+    assert_equal(900, @app.monitor.record.free_block)
   end
 
   def test_keep_30_files

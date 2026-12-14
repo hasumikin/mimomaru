@@ -4,8 +4,10 @@ class Mimomaru
   # connection: connected?, connect and sync_clock
   # sender: deliver(entry), which returns [HTTP status or nil, body]
   # clock: now (epoch seconds) and uptime (seconds)
+  # memory: free_block (bytes)
   class App
     SAVE_INTERVAL = 600
+    MEMORY_INTERVAL = 60
     # The limits for the watchdog, in seconds
     LIMIT = 120
     CONNECT_LIMIT = 300
@@ -14,13 +16,15 @@ class Mimomaru
 
     attr_reader :monitor
 
-    def initialize(settings, storage, heartbeat, connection, sender, clock)
+    def initialize(settings, storage, heartbeat, connection, sender, clock, memory)
       @settings = settings
       @storage = storage
       @heartbeat = heartbeat
       @connection = connection
       @sender = sender
       @clock = clock
+      @memory = memory
+      @memory_at = 0
       @wifi_backoff = Backoff.new
       @was_connected = false
       @errors = 0
@@ -60,6 +64,7 @@ class Mimomaru
       # the family can receive a message twice, but does not miss it.
       messages.each { |message| @outbox.add(message) }
       record = @monitor.record
+      measure_memory(record)
       new_day = date != record.date
       save if new_day || 0 < messages.size || SAVE_INTERVAL <= now - @saved_at
       @storage.delete_old_records if new_day
@@ -89,6 +94,13 @@ class Mimomaru
     end
 
     private
+
+    def measure_memory(record)
+      uptime = @clock.uptime
+      return if uptime < @memory_at
+      @memory_at = uptime + MEMORY_INTERVAL
+      record.add_free_block(@memory.free_block)
+    end
 
     def save
       @storage.save_record(@monitor.record)
