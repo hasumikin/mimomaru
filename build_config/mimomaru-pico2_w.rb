@@ -65,8 +65,5 @@ MRuby::CrossBuild.new("mimomaru-pico2_w") do |conf|
   conf.gem core: "picoruby-picoline"
   conf.gem core: "picoruby-vim"
 
-  # The connection to LINE
-  conf.gem core: "picoruby-net-http"
-
   conf.gem File.expand_path("../mrbgems/picoruby-mimomaru", __dir__)
 end

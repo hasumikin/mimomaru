@@ -5,7 +5,7 @@ A motion sensor detects the activity of the parent.
 The device sends a LINE message to the family when it detects no activity for a long time.
 
 This document describes the design. The program is not complete.
-It shows the messages on the USB console and does not send them to LINE yet.
+The part that sends the messages to LINE is not tested with a real LINE account yet.
 
 See [plan.md](plan.md) (Japanese) for the full specification and the open items.
 
@@ -29,8 +29,10 @@ You need CRuby, CMake, and the `arm-none-eabi` GCC toolchain.
 2. Run `rake firmware` to build the firmware. The UF2 file is in `build/firmware`.
 3. Write the UF2 file to the Pico 2 W.
 4. Copy `config.example.yml` to `/home/mimomaru/config.yml` on the device, and change the settings.
-5. Run `nmcli` in the shell of the device to set the WiFi network.
-6. Copy `app.rb` to `/home/app.rb` on the device. R2P2 runs this file at startup.
+5. Copy `secret.example.yml` to `/home/mimomaru/secret.yml` on the device, and write the channel access token and the group ID.
+6. Copy `ca.pem` to `/home/mimomaru/ca.pem` on the device.
+7. Run `nmcli` in the shell of the device to set the WiFi network.
+8. Copy `app.rb` to `/home/app.rb` on the device. R2P2 runs this file at startup.
 
 Run `rake test` to run the tests on PicoRuby. The first run builds PicoRuby for the PC.
 

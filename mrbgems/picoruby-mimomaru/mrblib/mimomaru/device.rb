@@ -58,14 +58,4 @@ class Mimomaru
       puts "NTP error: #{e.message}"
     end
   end
-
-  # Shows a message on the console instead of LINE
-  class ScreenSender
-    def deliver(entry)
-      puts "--- #{entry["kind"]} #{entry["key"]}"
-      puts entry["text"]
-      puts "---"
-      [200, ""]
-    end
-  end
 end

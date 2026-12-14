@@ -2,11 +2,13 @@ require "cyw43"
 require "gpio"
 require "json"
 require "machine"
+require "net/http"
 require "net/ntp"
 require "network"
 require "random"
 require "time"
 require "watchdog"
+require "yaml"
 
 # Watches over a parent who lives alone:
 #
@@ -17,7 +19,7 @@ class Mimomaru
   WATCHDOG_MS = 8000
 
   # config: the Hash that YAML.load returns for config.yml
-  # dir: the directory of the files that the device writes
+  # dir: the directory of secret.yml, ca.pem and the files that the device writes
   def initialize(config, dir: "/home/mimomaru")
     @config = config
     @dir = dir
@@ -38,7 +40,8 @@ class Mimomaru
     @clock = DeviceClock.new
     @heartbeat = Heartbeat.new
     @connection = Connection.new
-    @app = App.new(settings, storage, @heartbeat, @connection, ScreenSender.new, @clock)
+    sender = LineSender.new(@dir, Proc.new { Net::HTTP.new(LineSender::HOST, 443) })
+    @app = App.new(settings, storage, @heartbeat, @connection, sender, @clock)
 
     # The shell stops a program on Ctrl-C without an exception, but it calls
     # this handler first
