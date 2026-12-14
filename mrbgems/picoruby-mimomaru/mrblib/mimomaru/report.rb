@@ -19,14 +19,17 @@ class Mimomaru
       lines = ["【みもまる】#{month_day(record.date)}のまとめ"]
       lines << "無活動が続いています。" if record.unresolved
       lines << last_motion(settings, record)
-      lines << "動きがあった時間（分）"
-      hour = settings.start_at / 3600
+      started_at = settings.second_of_day(record.started_at)
+      # A 0 before the start of the record would look like an inactivity
+      first = settings.start_at < started_at ? started_at : settings.start_at
+      hour = first / 3600
       last_hour = (settings.stop_at - 1) / 3600
+      lines << "動きがあった時間（分）" if hour <= last_hour
       while hour <= last_hour
         lines << "#{hour}時台: #{record.minutes(hour)}"
         hour += 1
       end
-      if settings.start_at < settings.second_of_day(record.started_at)
+      if settings.start_at < started_at
         lines << "記録の開始: #{settings.clock(record.started_at)}"
       end
       lines << "再起動: #{record.reboots}回"

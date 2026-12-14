@@ -49,6 +49,30 @@ class ReportTest < Picotest::Test
     assert_equal(expected, Mimomaru::Report.summary(@settings, @record))
   end
 
+  def test_summary_starts_at_the_start_of_the_record
+    record = Mimomaru::DayRecord.new("2026-12-14", MIDNIGHT + 10 * 3600 + 2820)
+    record.add_minute(10)
+    expected = [
+      "【みもまる】12月14日のまとめ",
+      "今日はまだ動きがありません。",
+      "動きがあった時間（分）",
+      "10時台: 1",
+      "11時台: 0",
+      "記録の開始: 10:47",
+      "再起動: 0回",
+      "WiFiの切断: 0回",
+      "送信の失敗: 0回"
+    ].join("\n")
+    assert_equal(expected, Mimomaru::Report.summary(@settings, record))
+  end
+
+  def test_summary_without_log_hours
+    record = Mimomaru::DayRecord.new("2026-12-14", MIDNIGHT + 15 * 3600)
+    text = Mimomaru::Report.summary(@settings, record)
+    assert_equal(false, text.include?("動きがあった時間"))
+    assert_equal(false, text.include?("時台"))
+  end
+
   def test_summary_with_problems
     record = Mimomaru::DayRecord.new("2026-12-04", MIDNIGHT + 15 * 3600)
     record.unresolved = MIDNIGHT
