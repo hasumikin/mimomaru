@@ -19,7 +19,7 @@ class OutboxTest < Picotest::Test
   end
 
   def open_outbox
-    Outbox.new(@store, Proc.new { @count += 1; "key#{@count}" })
+    Mimomaru::Outbox.new(@store, Proc.new { @count += 1; "key#{@count}" })
   end
 
   def message(text)
@@ -122,10 +122,10 @@ class OutboxTest < Picotest::Test
   def test_same_rule_for_every_result_of_line
     @outbox.add(message("a"))
     entry = @outbox.next_entry(0)
-    @outbox.finish(entry, Line.result(nil, nil), 80)
+    @outbox.finish(entry, Mimomaru::Line.result(nil, nil), 80)
     assert_equal(1, @outbox.size)
     assert_nil(@outbox.next_entry(139))
-    @outbox.finish(@outbox.next_entry(140), Line.result(409, ""), 141)
+    @outbox.finish(@outbox.next_entry(140), Mimomaru::Line.result(409, ""), 141)
     assert_equal(0, @outbox.size)
   end
 end

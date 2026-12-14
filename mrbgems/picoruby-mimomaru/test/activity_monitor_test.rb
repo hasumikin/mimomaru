@@ -1,9 +1,9 @@
-class MonitorTest < Picotest::Test
+class ActivityMonitorTest< Picotest::Test
   MIDNIGHT = 1797174000 # 2026-12-14 00:00:00 +09:00
   DAY = 86400
 
   def setup
-    @settings = Settings.new({
+    @settings = Mimomaru::Settings.new({
       "TZ" => "+09:00",
       "log" => { "start_at" => "09:00", "stop_at" => "22:00" },
       "notification" => { "summarize_at" => "22:00", "hours_no_activity" => 2 }
@@ -17,8 +17,8 @@ class MonitorTest < Picotest::Test
   end
 
   def start(now, saved = nil)
-    record = DayRecord.resume(saved, @settings.date(now), now)
-    @monitor = Monitor.new(@settings, record)
+    record = Mimomaru::DayRecord.resume(saved, @settings.date(now), now)
+    @monitor = Mimomaru::ActivityMonitor.new(@settings, record)
   end
 
   # One detection: HIGH, then LOW

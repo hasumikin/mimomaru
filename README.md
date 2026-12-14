@@ -5,8 +5,8 @@ A motion sensor detects the activity of the parent.
 The device sends a LINE message to the family when it detects no activity for a long time.
 
 This document describes the design. The program is not complete.
-This repository has only the parts that decide when to send a message and make its text (`src/`).
-Run `rake test` to test them on the host build of PicoRuby.
+It shows the messages on the USB console and does not send them to LINE yet.
+
 See [plan.md](plan.md) (Japanese) for the full specification and the open items.
 
 ## Features
@@ -17,6 +17,29 @@ See [plan.md](plan.md) (Japanese) for the full specification and the open items.
 
 If the daily summary does not arrive, the family knows that the device has a problem.
 The cause can be a fault, a power failure, or a loss of the WiFi connection.
+
+## Build
+
+The firmware is R2P2 (the PicoRuby firmware) with Mimomaru built in.
+PicoRuby is a submodule, so each commit of this repository names the PicoRuby commit that it needs.
+
+You need CRuby, CMake, and the `arm-none-eabi` GCC toolchain.
+
+1. Run `rake setup` to check out PicoRuby and the submodules that the build needs.
+2. Run `rake firmware` to build the firmware. The UF2 file is in `build/firmware`.
+3. Write the UF2 file to the Pico 2 W.
+4. Copy `config.example.yml` to `/home/mimomaru/config.yml` on the device, and change the settings.
+5. Run `nmcli` in the shell of the device to set the WiFi network.
+6. Copy `app.rb` to `/home/app.rb` on the device. R2P2 runs this file at startup.
+
+Run `rake test` to run the tests on PicoRuby. The first run builds PicoRuby for the PC.
+
+| Path                         | Contents                                                |
+|------------------------------|---------------------------------------------------------|
+| `picoruby/`                  | PicoRuby (submodule)                                    |
+| `mrbgems/picoruby-mimomaru/` | The program, as a gem of PicoRuby                       |
+| `build_config/`              | The build configuration, which includes only the necessary gems |
+| `app.rb`                     | The startup file. It loads the settings and runs `Mimomaru` |
 
 ## Architecture
 
@@ -59,7 +82,8 @@ The program runs on R2P2, the PicoRuby firmware. It has three tasks:
                          +-----------------------+         +----------+
 ```
 
-- **Sensor task**: Reads the sensor every 0.2 seconds. It continues to read while the main task waits for the network.
+- **Sensor task**: Reads the sensor every 0.2 seconds. It continues to read while the main task waits for a response from a server.
+  It stops while the device connects to WiFi (7 seconds at most).
 - **Main task**: Checks for inactivity, writes the log, and sends the messages.
 - **Watchdog feeder task**: Feeds the watchdog while the main task makes progress.
   If the main task makes no progress for 120 seconds, this task stops, and the watchdog restarts the device.
@@ -143,7 +167,7 @@ end
 Do not add a pull flag to `GPIO::IN`, and do not use an interrupt.
 The sensor holds its output for 2 to 4 seconds, so an interval of 0.2 seconds does not miss a detection.
 
-This code needs firmware that includes [picoruby/picoruby#652](https://github.com/picoruby/picoruby/pull/652).
+This code needs a PicoRuby version that includes [picoruby/picoruby#652](https://github.com/picoruby/picoruby/pull/652). The submodule includes it.
 
 ### Location
 

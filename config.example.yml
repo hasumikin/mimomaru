@@ -1,0 +1,9 @@
+# Copy this file to /home/mimomaru/config.yml on the device.
+# Keep the quotes of the times and of TZ.
+TZ: "+09:00"
+log:
+  start_at: "09:00"
+  stop_at:  "22:00"
+notification:
+  summarize_at: "22:00"
+  hours_no_activity: 2
