@@ -32,7 +32,28 @@ You need CRuby, CMake, and the `arm-none-eabi` GCC toolchain.
 5. Copy `secret.example.yml` to `/home/mimomaru/secret.yml` on the device, and write the channel access token and the group ID.
 6. Copy `ca.pem` to `/home/mimomaru/ca.pem` on the device.
 7. Run `nmcli` in the shell of the device to set the WiFi network.
-8. Copy `app.rb` to `/home/app.rb` on the device. R2P2 runs this file at startup.
+8. Change these items in `/etc/network/wifi.yml` on the device:
+
+   ```yaml
+   auto_connect: false
+   retry_if_failed: false
+   watchdog: true
+   ```
+
+9. Copy `app.rb` to `/home/app.rb` on the device. R2P2 runs this file at startup.
+
+Mimomaru connects to WiFi and tries again after a failure, so R2P2 must not do this.
+If `watchdog` is `false`, one attempt to connect can stop all tasks for 10 seconds.
+This is longer than the watchdog period of Mimomaru (8 seconds), so the device restarts.
+
+### Maintenance
+
+Connect the device to a PC with USB, and open the serial console.
+
+- Press Ctrl-C to stop Mimomaru. The shell starts after that.
+- Press `s` in the first 2 seconds after the startup to skip Mimomaru. The console shows a prompt for this key.
+
+### Tests and files
 
 Run `rake test` to run the tests on PicoRuby. The first run builds PicoRuby for the PC.
 
