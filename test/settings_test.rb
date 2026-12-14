@@ -1,0 +1,91 @@
+class SettingsTest < Picotest::Test
+  def config
+    {
+      "TZ" => "+09:00",
+      "log" => { "start_at" => "09:00", "stop_at" => "22:00" },
+      "notification" => { "summarize_at" => "22:00", "hours_no_activity" => 2 }
+    }
+  end
+
+  def test_parse
+    settings = Settings.new(config)
+    assert_equal(9 * 3600, settings.tz_offset)
+    assert_equal(9 * 3600, settings.start_at)
+    assert_equal(22 * 3600, settings.stop_at)
+    assert_equal(22 * 3600, settings.summarize_at)
+    assert_equal(7200, settings.inactivity_limit)
+  end
+
+  def test_fraction_of_hour
+    c = config
+    c["notification"]["hours_no_activity"] = 1.5
+    assert_equal(5400, Settings.new(c).inactivity_limit)
+  end
+
+  def test_local_time
+    settings = Settings.new(config)
+    epoch = 1797174305 # 2026-12-14 00:05:05 +09:00
+    assert_equal("2026-12-14", settings.date(epoch))
+    assert_equal("2026-12-13", settings.date(epoch - 306))
+    assert_equal("0:05", settings.clock(epoch))
+    assert_equal(0, settings.hour(epoch))
+    assert_equal(epoch - 305, settings.midnight(epoch))
+  end
+
+  def test_negative_offset
+    c = config
+    c["TZ"] = "-03:30"
+    settings = Settings.new(c)
+    assert_equal(-12600, settings.tz_offset)
+    assert_equal("2026-12-13", settings.date(1797174305))
+    assert_equal("11:35", settings.clock(1797174305))
+  end
+
+  def test_logging_hours
+    settings = Settings.new(config)
+    midnight = 1797174000
+    assert_false(settings.logging?(midnight + 9 * 3600 - 1))
+    assert(settings.logging?(midnight + 9 * 3600))
+    assert(settings.logging?(midnight + 22 * 3600 - 1))
+    assert_false(settings.logging?(midnight + 22 * 3600))
+  end
+
+  def test_invalid_time
+    # 32400 is the value that some YAML parsers give for an unquoted 09:00
+    [32400, nil, "9:00", "24:00", "09:60", "ab:cd", "09:00:00"].each do |value|
+      c = config
+      c["log"]["start_at"] = value
+      assert_raise(ArgumentError) { Settings.new(c) }
+    end
+  end
+
+  def test_invalid_offset
+    [nil, 540, "09:00", "Asia/Tokyo", "+9:00"].each do |value|
+      c = config
+      c["TZ"] = value
+      assert_raise(ArgumentError) { Settings.new(c) }
+    end
+  end
+
+  def test_invalid_limit
+    [nil, 0, -1, "2"].each do |value|
+      c = config
+      c["notification"]["hours_no_activity"] = value
+      assert_raise(ArgumentError) { Settings.new(c) }
+    end
+  end
+
+  def test_invalid_order
+    c = config
+    c["log"]["stop_at"] = "08:00"
+    assert_raise(ArgumentError) { Settings.new(c) }
+    c = config
+    c["notification"]["summarize_at"] = "21:59"
+    assert_raise(ArgumentError) { Settings.new(c) }
+  end
+
+  def test_missing_section
+    assert_raise(ArgumentError) { Settings.new(nil) }
+    assert_raise(ArgumentError) { Settings.new({ "TZ" => "+09:00" }) }
+  end
+end

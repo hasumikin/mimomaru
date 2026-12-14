@@ -148,13 +148,14 @@
 - 無活動の状態
   - 2つの項目で表す
     - `alerted`: その日の今の無活動を通知したか。毎日9:00に`false`に戻す
-    - `unresolved`: 無活動を通知したあと、まだ再開を通知していないか。日付が変わっても引き継ぐ
-  - `alerted`が`false`で、2時間を超えて動きがなければ、無活動を通知し、両方を`true`にする
-  - 動きを検出したとき、`unresolved`が`true`なら再開を通知し、両方を`false`にする
+    - `unresolved`: まだ再開を通知していない無活動の、通知の時刻。なければ`null`。日付が変わっても引き継ぐ
+  - `alerted`が`false`で、2時間を超えて動きがなければ、無活動を通知し、`alerted`を`true`にして`unresolved`に時刻を入れる
+  - `unresolved`の時刻よりあとに動きを検出したら、再開を通知し、`alerted`を`false`、`unresolved`を`null`に戻す
+  - 2時間は、9:00、その日の記録の開始、最後の動きのうち、いちばん遅い時刻から数える。15:00に初めて電源を入れたとき、すぐに無活動と判定しないため
   - 前日から無活動が続いている場合の動作
     - 11:00までに動きがあれば、再開を1回通知する
     - 動きがなければ、11:00を過ぎた時点で無活動を改めて通知する。そのあとの再開の通知は1回だけ
-  - 22:00の時点で`unresolved`が`true`なら、まとめに「無活動が続いています」と書く
+  - 22:00の時点で`unresolved`に時刻があれば、まとめに「無活動が続いています」と書く
 - ファイル（`/home/mimomaru/`に置く）
 
   | ファイル | 内容 | 書く時期 |
@@ -167,7 +168,7 @@
 
   - その日の記録の例
     ```json
-    {"last_motion":1797206400,"hours":{"9":12,"10":31},"alerted":false,"unresolved":false,"summary":false,"reboots":0,"wifi_down":1,"send_errors":0}
+    {"date":"2026-12-14","started_at":1797174000,"last_motion":1797212700,"hours":{"9":12,"10":31},"alerted":false,"unresolved":null,"summary":false,"stuck":false,"reboots":0,"wifi_down":1,"send_errors":0}
     ```
   - 未送信の通知の例
     ```json

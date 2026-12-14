@@ -4,7 +4,9 @@ Mimomaru is an IoT device that watches over an elderly parent who lives alone.
 A motion sensor detects the activity of the parent.
 The device sends a LINE message to the family when it detects no activity for a long time.
 
-This document describes the design. The application program is not in this repository yet.
+This document describes the design. The program is not complete.
+This repository has only the parts that decide when to send a message and make its text (`src/`).
+Run `rake test` to test them on the host build of PicoRuby.
 See [plan.md](plan.md) (Japanese) for the full specification and the open items.
 
 ## Features

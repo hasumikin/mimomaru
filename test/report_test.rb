@@ -1,0 +1,61 @@
+class ReportTest < Picotest::Test
+  MIDNIGHT = 1797174000 # 2026-12-14 00:00:00 +09:00
+
+  def setup
+    @settings = Settings.new({
+      "TZ" => "+09:00",
+      "log" => { "start_at" => "09:00", "stop_at" => "12:00" },
+      "notification" => { "summarize_at" => "22:00", "hours_no_activity" => 2 }
+    })
+    @record = DayRecord.new("2026-12-14", MIDNIGHT)
+  end
+
+  def test_alert_without_motion
+    expected = "【みもまる】動きがありません\n" +
+      "11:00の時点で、2時間を超えて動きがありません。\n" +
+      "今日はまだ動きがありません。"
+    assert_equal(expected, Report.alert(@settings, @record, MIDNIGHT + 11 * 3600 + 1))
+  end
+
+  def test_alert_that_continues
+    @record.unresolved = MIDNIGHT - 3600
+    text = Report.alert(@settings, @record, MIDNIGHT + 11 * 3600 + 1)
+    assert(text.end_with?("前回の無活動の通知から、動きがないままです。"))
+  end
+
+  def test_resume
+    @record.last_motion = MIDNIGHT + 9 * 3600 + 300
+    expected = "【みもまる】活動を再開しました\n9:05に動きがありました。"
+    assert_equal(expected, Report.resume(@settings, @record))
+  end
+
+  def test_summary
+    @record.last_motion = MIDNIGHT + 10 * 3600 + 1800
+    @record.add_minute(9)
+    @record.add_minute(10)
+    @record.add_minute(10)
+    @record.wifi_down = 1
+    expected = [
+      "【みもまる】12月14日のまとめ",
+      "最後の動き: 10:30",
+      "動きがあった時間（分）",
+      "9時台: 1",
+      "10時台: 2",
+      "11時台: 0",
+      "再起動: 0回",
+      "WiFiの切断: 1回",
+      "送信の失敗: 0回"
+    ].join("\n")
+    assert_equal(expected, Report.summary(@settings, @record))
+  end
+
+  def test_summary_with_problems
+    record = DayRecord.new("2026-12-04", MIDNIGHT + 15 * 3600)
+    record.unresolved = MIDNIGHT
+    record.stuck = true
+    text = Report.summary(@settings, record)
+    assert(text.start_with?("【みもまる】12月4日のまとめ\n無活動が続いています。\n"))
+    assert(text.include?("記録の開始: 15:00"))
+    assert(text.include?("センサの信号が長時間変わりませんでした。"))
+  end
+end
