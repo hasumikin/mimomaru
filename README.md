@@ -33,7 +33,7 @@ You need CRuby, CMake, and the `arm-none-eabi` GCC toolchain.
 2. Run `rake firmware` to build the firmware. The UF2 file is in `build/firmware`.
 3. Write the UF2 file to the Pico 2 W.
 4. Copy `config.example.yml` to `/home/mimomaru/config.yml` on the device, and change the settings.
-5. Copy `secret.example.yml` to `/home/mimomaru/secret.yml` on the device, and write the channel access token and the group ID.
+5. Copy `secret.example.yml` to `/home/mimomaru/secret.yml` on the device, and write the channel access token and the group ID. See [LINE](#line).
 6. Copy `ca.pem` to `/home/mimomaru/ca.pem` on the device.
 7. Run `nmcli` in the shell of the device to set the WiFi network.
 8. Change this item in `/etc/network/wifi.yml` on the device:
@@ -49,6 +49,31 @@ It connects to WiFi and tries again after a failure, so R2P2 must not do this.
 One attempt stops all tasks for 7 seconds at most.
 This is shorter than the watchdog period (8 seconds).
 Mimomaru does not use `retry_if_failed` and `watchdog` in the file.
+
+### LINE
+
+Mimomaru sends the messages to a LINE group through a LINE Official Account.
+Do these steps one time:
+
+1. Make a LINE Official Account. Use a personal LINE account or an email address for the business ID.
+2. In LINE Official Account Manager, enable the Messaging API. You cannot change the provider after this step.
+3. In the LINE Developers Console, open the "Messaging API" tab. Allow the account to join group chats. This setting is off at first.
+4. On the same tab, issue a long-lived channel access token. Write it in `token` of `secret.yml`.
+5. Make a temporary URL on a service that shows the requests it receives, such as webhook.site. Set it as the webhook URL.
+6. Invite the account to the group of the family. Find `source.groupId` in the JSON that the service receives. Write it in `to` of `secret.yml`.
+7. Disable the webhook, and delete the temporary URL. Do not give the token to the service.
+
+A group can have only one LINE Official Account.
+
+The free communication plan allows 200 messages each month.
+LINE counts a message to a group one time for each member.
+For 2 members, the daily summary uses 62 messages in a month of 31 days.
+138 messages remain for the inactivity alerts and the resume messages.
+A message that is more than the limit fails, and Mimomaru does not send it again.
+
+`ca.pem` has five root certificates.
+GlobalSign Root R46 verifies `api.line.me` now. The other four are for a change of the CA by LINE.
+If LINE changes to a CA that is not in the file, the messages stop. Then update `ca.pem` on the device.
 
 ### Link
 
