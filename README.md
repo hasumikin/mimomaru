@@ -221,10 +221,11 @@ Do not commit the token or the WiFi password to this repository.
 - Connect the power pin to VBUS, not to 3V3. The sensor needs 3.5 V or more.
 - Connect VOUT directly to GPIO16. The output is 3 V for motion and 0 V for no motion.
 - Make sure that you do not exchange VBUS and VOUT. 5 V on GPIO16 can damage the Pico 2 W.
+- To use a different GPIO, set `sensor.pin` in `config.yml`. The default is 16.
 
 ### How to read the sensor
 
-On the A2 stepping of RP2350, GPIO16 can stay HIGH after the sensor output returns to LOW (erratum RP2350-E9).
+On the A2 stepping of RP2350, the input pin can stay HIGH after the sensor output returns to LOW (erratum RP2350-E9).
 To prevent this, keep the pin in `GPIO::HIGH_Z`, and change it to `GPIO::IN` only to read it:
 
 ```ruby

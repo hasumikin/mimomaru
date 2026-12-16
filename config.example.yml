@@ -9,3 +9,6 @@ notification:
   hours_no_activity: 2
 # wifi (the default) or cellular. See "Link" in README.md.
 link: wifi
+# The GPIO number of the sensor output. The default is 16.
+sensor:
+  pin: 16

@@ -4,12 +4,16 @@ class Mimomaru
     LINKS = ["wifi", "cellular", "ble"]
     # The name of each link in the summary
     LINK_LABELS = { "wifi" => "WiFi", "cellular" => "モバイル通信", "ble" => "BLE" }
+    # The GPIO of the sensor output when config.yml does not give it
+    SENSOR_PIN = 16
 
     attr_reader :start_at, :stop_at, :summarize_at, :inactivity_limit
     # "wifi" (the default), "cellular" or "ble"
     attr_reader :link
     # The cellular section of config.yml, or nil
     attr_reader :cellular
+    # The GPIO number of the sensor output
+    attr_reader :sensor_pin
 
     # config: the Hash that YAML.load returns for config.yml
     def initialize(config)
@@ -33,6 +37,7 @@ class Mimomaru
       @link = config["link"] || "wifi"
       raise ArgumentError, "link must be wifi, cellular or ble" unless LINKS.include?(@link)
       @cellular = @link == "cellular" ? parse_cellular(config) : nil
+      @sensor_pin = parse_sensor_pin(config["sensor"])
     end
 
     def tz_offset
@@ -105,6 +110,16 @@ class Mimomaru
         raise ArgumentError, "cellular.#{name} must be a number" unless cellular[name].is_a?(Integer)
       end
       cellular
+    end
+
+    # The sensor section is optional
+    def parse_sensor_pin(sensor)
+      return SENSOR_PIN if sensor.nil?
+      raise ArgumentError, "sensor must have the item pin" unless sensor.is_a?(Hash)
+      pin = sensor["pin"]
+      return SENSOR_PIN if pin.nil?
+      raise ArgumentError, "sensor.pin must be a GPIO number" unless pin.is_a?(Integer) && 0 <= pin
+      pin
     end
   end
 end

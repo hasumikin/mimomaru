@@ -117,6 +117,23 @@ class SettingsTest < Picotest::Test
     assert_raise(ArgumentError) { Mimomaru::Settings.new(c) }
   end
 
+  def test_sensor_pin
+    assert_equal(16, Mimomaru::Settings.new(config).sensor_pin)
+    c = config
+    c["sensor"] = { "pin" => 22 }
+    assert_equal(22, Mimomaru::Settings.new(c).sensor_pin)
+    c["sensor"] = { "pin" => 0 }
+    assert_equal(0, Mimomaru::Settings.new(c).sensor_pin)
+    c["sensor"] = {}
+    assert_equal(16, Mimomaru::Settings.new(c).sensor_pin)
+    ["16", -1, 1.5].each do |pin|
+      c["sensor"] = { "pin" => pin }
+      assert_raise(ArgumentError) { Mimomaru::Settings.new(c) }
+    end
+    c["sensor"] = 16
+    assert_raise(ArgumentError) { Mimomaru::Settings.new(c) }
+  end
+
   def test_iot_version
     assert_nil(Mimomaru.iot_problem(1))
     assert_equal("picoruby-iot version 2 is not supported (need 1)", Mimomaru.iot_problem(2))

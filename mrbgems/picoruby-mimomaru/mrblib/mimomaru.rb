@@ -7,7 +7,6 @@ require "yaml"
 #
 #   Mimomaru.new(config).run
 class Mimomaru
-  SENSOR_PIN = 16
   SENSOR_INTERVAL_MS = 200
   SENSOR_LIMIT = 30
 
@@ -45,7 +44,7 @@ class Mimomaru
       end
       if runner.running?
         app.start
-        start_sensor_task(runner, app, clock)
+        start_sensor_task(runner, app, clock, settings.sensor_pin)
         puts "Mimomaru started"
         runner.run(on_error: Proc.new { app.monitor.record.health.errors += 1 }) { app.tick }
       end
@@ -85,9 +84,9 @@ class Mimomaru
     end
   end
 
-  def start_sensor_task(runner, app, clock)
+  def start_sensor_task(runner, app, clock, pin)
     monitor = app.monitor
-    sensor = Sensor.new(SENSOR_PIN)
+    sensor = Sensor.new(pin)
     runner.add_task("sensor", interval_ms: SENSOR_INTERVAL_MS, limit: SENSOR_LIMIT) do
       monitor.observe(clock.now, sensor.high?)
     end
