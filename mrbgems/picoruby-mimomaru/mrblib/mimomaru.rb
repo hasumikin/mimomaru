@@ -1,14 +1,6 @@
-require "cyw43"
 require "gpio"
+require "iot"
 require "json"
-require "machine"
-require "net/http"
-require "net/ntp"
-require "network"
-require "picorubyvm"
-require "random"
-require "time"
-require "watchdog"
 require "yaml"
 
 # Watches over a parent who lives alone:
@@ -16,8 +8,8 @@ require "yaml"
 #   Mimomaru.new(config).run
 class Mimomaru
   SENSOR_PIN = 16
+  SENSOR_INTERVAL_MS = 200
   SENSOR_LIMIT = 30
-  WATCHDOG_MS = 8000
 
   # config: the Hash that YAML.load returns for config.yml
   # dir: the directory of secret.yml, ca.pem and the files that the device writes
@@ -29,107 +21,81 @@ class Mimomaru
   # Return after Ctrl-C on the USB console
   def run
     begin
+      problem = Mimomaru.iot_problem(IoT::VERSION)
+      raise problem if problem
       settings = Settings.new(@config)
-      storage = Storage.new(@dir)
+      Dir.mkdir(@dir) unless Dir.exist?(@dir)
+      files = IoT::DailyFiles.new("#{@dir}/log")
+      link, time_source, transport = link_parts(settings)
     rescue => e
       puts "Cannot start: #{e.message}"
       blink
       return
     end
 
-    @running = true
-    @clock = DeviceClock.new
-    @heartbeat = Heartbeat.new
-    @connection = Connection.new
-    sender = LineSender.new(@dir, Proc.new { Net::HTTP.new(LineSender::HOST, 443) })
-    @app = App.new(settings, storage, @heartbeat, @connection, sender, @clock, Memory.new)
-
-    # The shell stops a program on Ctrl-C without an exception, but it calls
-    # this handler first
-    Signal.trap(:INT) { stop }
-    start_watchdog_task
-    set_clock
-    return unless @running
-    @app.start
-    start_sensor_task
-    puts "Mimomaru started"
-    while @running
-      @app.cycle
-      wait
+    clock = IoT::Clock.new
+    runner = IoT::Runner.new(clock: clock, limit: App::LIMIT, supervisor: IoT::Supervisor.new)
+    outbox_store = IoT::JsonFile.new("#{@dir}/outbox.json")
+    app = App.new(settings, files, outbox_store, link, time_source, transport, clock, IoT::Memory.new, runner)
+    begin
+      runner.start
+      while runner.running? && !app.sync_clock
+        runner.beat
+        runner.wait
+      end
+      if runner.running?
+        app.start
+        start_sensor_task(runner, app, clock)
+        puts "Mimomaru started"
+        runner.run(on_error: Proc.new { app.monitor.record.health.errors += 1 }) { app.tick }
+      end
+    rescue AbstractMethodError => e
+      # A link that is a stub. A reset does not repair it.
+      runner.stop
+      puts "Cannot start: #{e.message}"
+      blink
+      return
     end
-  end
-
-  # Tell the tasks to end
-  def stop
-    return unless @running
-    @running = false
     puts "Mimomaru stopped"
-  end
-
-  def running?
-    @running
   end
 
   private
 
-  # Nobody reads Ctrl-C for a program that started at boot, so read it here
-  def wait
-    sleep_ms 1000
-    stop if Machine.poll_signal == :INT
-  end
-
-  def set_clock
-    while @running && !@clock.valid?
-      @heartbeat.beat("main", @clock.uptime, App::LIMIT)
-      @connection.sync_clock if @app.keep_connection && !@clock.valid?
-      wait
+  # Return [link, time_source, transport] for the link in config.yml. The
+  # firmware must have the gems of the link.
+  def link_parts(settings)
+    ca_file = "#{@dir}/ca.pem"
+    case settings.link
+    when "wifi"
+      # /etc/network/wifi.yml of R2P2
+      [IoT::WiFiLink.load, IoT::NtpTime.new,
+        LineTransport.new(IoT::NetHttpClient.new(ca_file: ca_file), @dir)]
+    when "cellular"
+      cellular = settings.cellular || {}
+      uart = UART.new(unit: cellular["unit"].to_s.to_sym, txd_pin: cellular["txd_pin"],
+        rxd_pin: cellular["rxd_pin"], baudrate: 115200)
+      modem = QuectelCellular::HTTPSClient.new(cacert: "UFS:ca.pem", uart: uart)
+      modem.apn = cellular["apn"] if cellular["apn"]
+      modem.username = cellular["username"] if cellular["username"]
+      modem.password = cellular["password"] if cellular["password"]
+      [IoT::CellularLink.new(modem, ca_file: ca_file, ca_name: "ca.pem"), IoT::CellularTime.new(modem),
+        LineTransport.new(IoT::CellularHttpClient.new(modem), @dir)]
+    else
+      [IoT::BleLink.new, IoT::GatewayTime.new, IoT::BleTransport.new]
     end
   end
 
-  def start_watchdog_task
-    mimomaru = self
-    clock = @clock
-    heartbeat = @heartbeat
-    heartbeat.beat("main", clock.uptime, App::LIMIT)
-    Task.new(name: "watchdog") do
-      stalled = nil
-      while mimomaru.running? && stalled.nil?
-        # Not feed: /bin/wifi_connect disables the watchdog
-        Watchdog.enable(WATCHDOG_MS)
-        sleep_ms 1000
-        stalled = heartbeat.stalled(clock.uptime)
-      end
-      if mimomaru.running?
-        puts "No progress: #{stalled}. The watchdog restarts the device"
-      else
-        Watchdog.disable
-      end
-    end
-  end
-
-  def start_sensor_task
-    mimomaru = self
-    clock = @clock
-    heartbeat = @heartbeat
-    monitor = @app.monitor
+  def start_sensor_task(runner, app, clock)
+    monitor = app.monitor
     sensor = Sensor.new(SENSOR_PIN)
-    Task.new(name: "sensor") do
-      while mimomaru.running?
-        monitor.observe(clock.now, sensor.high?)
-        heartbeat.beat("sensor", clock.uptime, SENSOR_LIMIT)
-        sleep_ms 200
-      end
+    runner.add_task("sensor", interval_ms: SENSOR_INTERVAL_MS, limit: SENSOR_LIMIT) do
+      monitor.observe(clock.now, sensor.high?)
     end
   end
 
-  # Show a configuration error on the LED until Ctrl-C
+  # Show an error on the LED of Pico W until Ctrl-C
   def blink
-    led = CYW43::GPIO.new(CYW43::GPIO::LED_PIN)
-    until Machine.poll_signal == :INT
-      led.write(1)
-      sleep_ms 100
-      led.write(0)
-      sleep_ms 100
-    end
+    return unless Object.const_defined?(:CYW43)
+    IoT::Blinker.new(CYW43::GPIO.new(CYW43::GPIO::LED_PIN)).blink_until_interrupt
   end
 end

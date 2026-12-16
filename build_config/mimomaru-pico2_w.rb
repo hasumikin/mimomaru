@@ -65,5 +65,15 @@ MRuby::CrossBuild.new("mimomaru-pico2_w") do |conf|
   conf.gem core: "picoruby-picoline"
   conf.gem core: "picoruby-vim"
 
+  # The WiFi link of picoruby-iot: WiFiLink.load, NtpTime, NetHttpClient,
+  # and the LED of Pico 2 W. Supervisor needs the watchdog.
+  conf.gem core: "picoruby-cyw43"
+  conf.gem core: "picoruby-network"
+  conf.gem core: "picoruby-net-ntp"
+  conf.gem core: "picoruby-net-http"
+  conf.gem core: "picoruby-base64"
+  conf.gem core: "picoruby-mbedtls"
+  conf.gem core: "picoruby-watchdog"
+
   conf.gem File.expand_path("../mrbgems/picoruby-mimomaru", __dir__)
 end

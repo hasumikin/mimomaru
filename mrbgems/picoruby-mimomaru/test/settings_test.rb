@@ -92,6 +92,37 @@ class SettingsTest < Picotest::Test
     assert_raise(ArgumentError) { Mimomaru::Settings.new(c) }
   end
 
+  def test_link
+    settings = Mimomaru::Settings.new(config)
+    assert_equal("wifi", settings.link)
+    assert_equal("WiFi", settings.link_label)
+    assert_nil(settings.cellular)
+    c = config
+    c["link"] = "ble"
+    assert_equal("BLE", Mimomaru::Settings.new(c).link_label)
+    c["link"] = "lora"
+    assert_raise(ArgumentError) { Mimomaru::Settings.new(c) }
+  end
+
+  def test_cellular
+    c = config
+    c["link"] = "cellular"
+    c["cellular"] = { "unit" => "RP2040_UART1", "txd_pin" => 8, "rxd_pin" => 9, "apn" => "SORACOM.IO" }
+    settings = Mimomaru::Settings.new(c)
+    assert_equal("モバイル通信", settings.link_label)
+    assert_equal("SORACOM.IO", settings.cellular["apn"])
+    c["cellular"] = { "unit" => "RP2040_UART1", "txd_pin" => "8", "rxd_pin" => 9 }
+    assert_raise(ArgumentError) { Mimomaru::Settings.new(c) }
+    c.delete("cellular")
+    assert_raise(ArgumentError) { Mimomaru::Settings.new(c) }
+  end
+
+  def test_iot_version
+    assert_nil(Mimomaru.iot_problem(1))
+    assert_equal("picoruby-iot version 2 is not supported (need 1)", Mimomaru.iot_problem(2))
+    assert_nil(Mimomaru.iot_problem(IoT::VERSION))
+  end
+
   def test_missing_section
     assert_raise(ArgumentError) { Mimomaru::Settings.new(nil) }
     assert_raise(ArgumentError) { Mimomaru::Settings.new({ "TZ" => "+09:00" }) }

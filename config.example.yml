@@ -7,3 +7,5 @@ log:
 notification:
   summarize_at: "22:00"
   hours_no_activity: 2
+# wifi (the default) or cellular. See "Link" in README.md.
+link: wifi

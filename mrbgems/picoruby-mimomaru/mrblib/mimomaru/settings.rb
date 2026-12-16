@@ -1,15 +1,21 @@
 class Mimomaru
   # Settings from config.yml, and the conversion of epoch seconds to local time.
   class Settings
-    DAY = 86400
+    LINKS = ["wifi", "cellular", "ble"]
+    # The name of each link in the summary
+    LINK_LABELS = { "wifi" => "WiFi", "cellular" => "モバイル通信", "ble" => "BLE" }
 
-    attr_reader :tz_offset, :start_at, :stop_at, :summarize_at, :inactivity_limit
+    attr_reader :start_at, :stop_at, :summarize_at, :inactivity_limit
+    # "wifi" (the default), "cellular" or "ble"
+    attr_reader :link
+    # The cellular section of config.yml, or nil
+    attr_reader :cellular
 
     # config: the Hash that YAML.load returns for config.yml
     def initialize(config)
       log = section(config, "log")
       notification = section(config, "notification")
-      @tz_offset = parse_offset(config["TZ"])
+      @local = IoT::LocalTime.new(parse_offset(config["TZ"]))
       @start_at = parse_time(log["start_at"], "log.start_at")
       @stop_at = parse_time(log["stop_at"], "log.stop_at")
       @summarize_at = parse_time(notification["summarize_at"], "notification.summarize_at")
@@ -24,32 +30,41 @@ class Mimomaru
       if @summarize_at < @stop_at
         raise ArgumentError, "notification.summarize_at must not be earlier than log.stop_at"
       end
+      @link = config["link"] || "wifi"
+      raise ArgumentError, "link must be wifi, cellular or ble" unless LINKS.include?(@link)
+      @cellular = @link == "cellular" ? parse_cellular(config) : nil
+    end
+
+    def tz_offset
+      @local.offset
+    end
+
+    def link_label
+      LINK_LABELS[@link].to_s
     end
 
     # Seconds from the local midnight
     def second_of_day(epoch)
-      (epoch + @tz_offset) % DAY
+      @local.second_of_day(epoch)
     end
 
     # Epoch seconds of the local midnight
     def midnight(epoch)
-      epoch - second_of_day(epoch)
+      @local.midnight(epoch)
     end
 
     def hour(epoch)
-      second_of_day(epoch) / 3600
+      @local.hour(epoch)
     end
 
     # "2026-12-14"
     def date(epoch)
-      Time.at(epoch + @tz_offset).utc.strftime("%Y-%m-%d")
+      @local.date(epoch)
     end
 
     # "9:05"
     def clock(epoch)
-      second = second_of_day(epoch)
-      minute = second / 60 % 60
-      "#{second / 3600}:#{minute < 10 ? '0' : ''}#{minute}"
+      @local.clock(epoch)
     end
 
     # true in the hours in which the device records the activity
@@ -68,33 +83,28 @@ class Mimomaru
 
     # "09:00" -> 32400
     def parse_time(text, name)
-      minutes = parse_hhmm(text)
-      if minutes.nil? || 24 * 60 <= minutes
-        raise ArgumentError, "#{name} must be a quoted time such as \"09:00\""
-      end
-      minutes * 60
+      seconds = IoT::LocalTime.parse_time(text)
+      raise ArgumentError, "#{name} must be a quoted time such as \"09:00\"" if seconds.nil?
+      seconds
     end
 
     # "+09:00" -> 32400
     def parse_offset(text)
-      sign = text.is_a?(String) ? text[0] : nil
-      minutes = parse_hhmm(text[1, 5]) if sign == "+" || sign == "-"
-      raise ArgumentError, "TZ must be a quoted offset such as \"+09:00\"" if minutes.nil?
-      sign == "-" ? -minutes * 60 : minutes * 60
+      offset = IoT::LocalTime.parse_offset(text)
+      raise ArgumentError, "TZ must be a quoted offset such as \"+09:00\"" if offset.nil?
+      offset
     end
 
-    # "09:30" -> 570, or nil if the text is not HH:MM
-    def parse_hhmm(text)
-      return nil unless text.is_a?(String) && text.length == 5 && text[2] == ":"
-      digits = "#{text[0, 2]}#{text[3, 2]}"
-      i = 0
-      while i < 4
-        return nil unless "0123456789".include?(digits[i].to_s)
-        i += 1
+    # The UART of the Quectel module and the APN of the SIM
+    def parse_cellular(config)
+      cellular = section(config, "cellular")
+      unless cellular["unit"].is_a?(String)
+        raise ArgumentError, "cellular.unit must be the name of a UART unit such as \"RP2040_UART1\""
       end
-      minute = digits[2, 2].to_i
-      return nil if 59 < minute
-      digits[0, 2].to_i * 60 + minute
+      ["txd_pin", "rxd_pin"].each do |name|
+        raise ArgumentError, "cellular.#{name} must be a number" unless cellular[name].is_a?(Integer)
+      end
+      cellular
     end
   end
 end

@@ -1,96 +1,73 @@
 class Mimomaru
-  # The work of the main task. All access to the files and the network is here.
-  #
-  # connection: connected?, connect and sync_clock
-  # sender: deliver(entry), which returns [HTTP status or nil, body]
-  # clock: now (epoch seconds) and uptime (seconds)
-  # memory: free_block (bytes)
+  # The work of the main task. IoT::Runner calls tick once a second. All
+  # access to the files and the network is here.
   class App
     SAVE_INTERVAL = 600
     MEMORY_INTERVAL = 60
-    # The limits for the watchdog, in seconds
+    # The usual limit of the main task in seconds
     LIMIT = 120
-    CONNECT_LIMIT = 300
-    # Restart the device after this number of errors without a success
-    MAX_ERRORS = 60
 
     attr_reader :monitor
 
-    def initialize(settings, storage, heartbeat, connection, sender, clock, memory)
+    # files: an IoT::DailyFiles for the records of the days
+    # outbox_store: the store of the IoT::Outbox, such as an IoT::JsonFile
+    # link, time_source, transport: the parts of the selected link
+    # clock: an IoT::Clock. memory: an IoT::Memory. runner: an IoT::Runner.
+    def initialize(settings, files, outbox_store, link, time_source, transport, clock, memory, runner)
       @settings = settings
-      @storage = storage
-      @heartbeat = heartbeat
-      @connection = connection
-      @sender = sender
+      @files = files
+      @outbox_store = outbox_store
+      @time_source = time_source
+      @transport = transport
       @clock = clock
       @memory = memory
+      @runner = runner
       @memory_at = 0
-      @wifi_backoff = Backoff.new
-      @was_connected = false
-      @errors = 0
+      @monitor = nil
+      app = self
+      @keeper = IoT::LinkKeeper.new(link, clock, heartbeat: runner.heartbeat, limit: LIMIT) do
+        monitor = app.monitor
+        monitor.record.health.link_down += 1 if monitor
+      end
+    end
+
+    # Connect and set the clock. Return true if the clock is valid.
+    def sync_clock
+      clock = @clock
+      clock.sync(@time_source) if !clock.valid? && @keeper.keep
+      clock.valid?
     end
 
     # Call this after the clock is set
     def start
       now = @clock.now
       date = @settings.date(now)
-      saved = @storage.newest_record
+      saved = @files.newest
       record = DayRecord.resume(saved, date, now)
-      record.reboots += 1 if saved && saved["date"] == date
+      record.health.reboots += 1 if saved.is_a?(Hash) && saved["date"] == date
       @monitor = ActivityMonitor.new(@settings, record)
-      @outbox = Outbox.new(@storage.outbox_file, Proc.new { Line.uuid(Random.urandom(16)) })
-      @was_connected = @connection.connected?
+      @outbox = IoT::Outbox.new(@outbox_store)
       save
     end
 
-    # One cycle. An error must not stop the watch, but a permanent error must
-    # not stay hidden: it ends the main task, and the watchdog restarts the device.
-    def cycle
-      tick
-      @errors = 0
-    rescue => e
-      @errors += 1
-      puts "Error: #{e.class}: #{e.message}"
-      @monitor.record.errors += 1
-      raise e if MAX_ERRORS <= @errors
-    end
-
+    # One cycle. IoT::Runner counts an error and goes on.
     def tick
-      @heartbeat.beat("main", @clock.uptime, LIMIT)
-      date = @monitor.record.date
+      monitor = @monitor
+      return if monitor.nil?
+      date = monitor.record.date
       now = @clock.now
-      messages = @monitor.check(now)
+      messages = monitor.check(now)
       # Save the messages before the record. After a power failure between them,
       # the family can receive a message twice, but does not miss it.
       messages.each { |message| @outbox.add(message) }
-      record = @monitor.record
+      record = monitor.record
       measure_memory(record)
       new_day = date != record.date
       save if new_day || 0 < messages.size || SAVE_INTERVAL <= now - @saved_at
-      @storage.delete_old_records if new_day
-      connected = keep_connection
-      @connection.sync_clock if new_day && connected
-      deliver if connected
-    end
-
-    # Connect to WiFi. Return true if the device is connected.
-    def keep_connection
-      if @connection.connected?
-        @was_connected = true
-        @wifi_backoff.reset
-        return true
-      end
-      if @was_connected
-        @was_connected = false
-        @monitor.record.wifi_down += 1 if @monitor
-      end
-      return false unless @wifi_backoff.ready?(@clock.uptime)
-      @heartbeat.beat("main", @clock.uptime, CONNECT_LIMIT)
-      @connection.connect
-      @heartbeat.beat("main", @clock.uptime, LIMIT)
-      return true if @connection.connected?
-      @wifi_backoff.fail(@clock.uptime)
-      false
+      @files.delete_old if new_day
+      connected = @keeper.keep
+      @clock.sync(@time_source) if new_day && connected
+      deliver(record) if connected
     end
 
     private
@@ -99,20 +76,24 @@ class Mimomaru
       uptime = @clock.uptime
       return if uptime < @memory_at
       @memory_at = uptime + MEMORY_INTERVAL
-      record.add_free_block(@memory.free_block)
+      record.health.add_free_block(@memory.free_block)
     end
 
     def save
-      @storage.save_record(@monitor.record)
+      record = @monitor.record
+      @files.save(record.date, record.to_h)
       @saved_at = @clock.now
     end
 
-    def deliver
+    def deliver(record)
       entry = @outbox.next_entry(@clock.now)
       return unless entry
-      code, body = @sender.deliver(entry)
-      result = Line.result(code, body)
-      @monitor.record.send_errors += 1 if result != :ok
+      runner = @runner
+      runner.beat(@transport.time_limit + LIMIT)
+      result, detail = @transport.deliver(entry)
+      runner.beat
+      puts "LINE: #{entry["kind"]} #{result} #{detail}"
+      record.health.send_errors += 1 if result != :ok
       @outbox.finish(entry, result, @clock.now)
     end
   end

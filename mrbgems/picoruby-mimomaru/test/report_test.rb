@@ -34,7 +34,7 @@ class ReportTest < Picotest::Test
     @record.add_minute(9)
     @record.add_minute(10)
     @record.add_minute(10)
-    @record.wifi_down = 1
+    @record.health.link_down = 1
     expected = [
       "【みもまる】12月14日のまとめ",
       "最後の動き: 10:30",
@@ -71,6 +71,18 @@ class ReportTest < Picotest::Test
     text = Mimomaru::Report.summary(@settings, record)
     assert_equal(false, text.include?("動きがあった時間"))
     assert_equal(false, text.include?("時台"))
+  end
+
+  def test_summary_names_the_link
+    settings = Mimomaru::Settings.new({
+      "TZ" => "+09:00",
+      "log" => { "start_at" => "09:00", "stop_at" => "12:00" },
+      "notification" => { "summarize_at" => "22:00", "hours_no_activity" => 2 },
+      "link" => "cellular",
+      "cellular" => { "unit" => "RP2040_UART1", "txd_pin" => 8, "rxd_pin" => 9 }
+    })
+    @record.health.link_down = 2
+    assert(Mimomaru::Report.summary(settings, @record).include?("\nモバイル通信の切断: 2回\n"))
   end
 
   def test_summary_with_problems

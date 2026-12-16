@@ -32,9 +32,10 @@ class Mimomaru
       if settings.start_at < started_at
         lines << "記録の開始: #{settings.clock(record.started_at)}"
       end
-      lines << "再起動: #{record.reboots}回"
-      lines << "WiFiの切断: #{record.wifi_down}回"
-      lines << "送信の失敗: #{record.send_errors}回"
+      health = record.health
+      lines << "再起動: #{health.reboots}回"
+      lines << "#{settings.link_label}の切断: #{health.link_down}回"
+      lines << "送信の失敗: #{health.send_errors}回"
       lines << "センサの信号が長時間変わりませんでした。点検してください。" if record.stuck
       lines.join("\n")
     end

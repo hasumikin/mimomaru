@@ -5,17 +5,11 @@ MRuby::Gem::Specification.new('picoruby-mimomaru') do |spec|
 
   mruby_gems = "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems"
 
-  spec.add_dependency 'picoruby-cyw43'
+  # The gems of the link (WiFi or cellular) are in the build config, as
+  # picoruby-iot asks
   spec.add_dependency 'picoruby-gpio'
+  spec.add_dependency 'picoruby-iot'
   spec.add_dependency 'picoruby-json'
-  spec.add_dependency 'picoruby-machine'
-  spec.add_dependency 'picoruby-net-http'
-  spec.add_dependency 'picoruby-net-ntp'
-  spec.add_dependency 'picoruby-network'
-  spec.add_dependency 'picoruby-picorubyvm'
-  spec.add_dependency 'picoruby-random'
-  spec.add_dependency 'picoruby-time'
-  spec.add_dependency 'picoruby-watchdog'
   spec.add_dependency 'picoruby-yaml'
   spec.add_dependency 'mruby-string-ext', gemdir: "#{mruby_gems}/mruby-string-ext"
 end

@@ -7,9 +7,9 @@ class Mimomaru
     attr_accessor :unresolved   # epoch of an alert without a resume message, or nil
     attr_accessor :summary      # true after the daily summary
     attr_accessor :stuck        # true if the sensor output stayed HIGH too long
-    attr_accessor :reboots, :wifi_down, :send_errors
-    attr_accessor :errors       # number of exceptions in the main task
-    attr_reader :free_block     # smallest value of the day in bytes, or nil
+    # The counts of the device: reboots, link_down, send_errors, errors and
+    # free_block. The file keeps them at the top level.
+    attr_reader :health
 
     # Return the record to use at startup.
     # saved is the Hash of the newest file, or nil if there is no file.
@@ -31,11 +31,7 @@ class Mimomaru
       @unresolved = saved["unresolved"]
       @summary = saved["summary"] || false
       @stuck = saved["stuck"] || false
-      @reboots = saved["reboots"] || 0
-      @wifi_down = saved["wifi_down"] || 0
-      @send_errors = saved["send_errors"] || 0
-      @errors = saved["errors"] || 0
-      @free_block = saved["free_block"]
+      @health = IoT::Health.new(saved)
     end
 
     # The record of the next day takes over only the open alert.
@@ -53,13 +49,8 @@ class Mimomaru
       @hours[hour.to_s] = count + 1 if count < 60
     end
 
-    # bytes: the size of the largest free block of the RAM
-    def add_free_block(bytes)
-      @free_block = bytes if @free_block.nil? || bytes < @free_block
-    end
-
     def to_h
-      {
+      data = {
         "date" => @date,
         "started_at" => @started_at,
         "last_motion" => @last_motion,
@@ -67,13 +58,16 @@ class Mimomaru
         "alerted" => @alerted,
         "unresolved" => @unresolved,
         "summary" => @summary,
-        "stuck" => @stuck,
-        "reboots" => @reboots,
-        "wifi_down" => @wifi_down,
-        "send_errors" => @send_errors,
-        "errors" => @errors,
-        "free_block" => @free_block
+        "stuck" => @stuck
       }
+      health = @health.to_h
+      keys = health.keys
+      i = 0
+      while i < keys.size
+        data[keys[i]] = health[keys[i]]
+        i += 1
+      end
+      data
     end
   end
 end

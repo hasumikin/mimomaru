@@ -9,6 +9,10 @@ A test of long operation is not complete yet.
 
 See [plan.md](plan.md) (Japanese) for the full specification and the open items.
 
+Mimomaru uses picoruby-iot, a gem of PicoRuby, for the parts that any IoT device needs.
+Mimomaru works with `IoT::VERSION` 1 only.
+With another version, Mimomaru does not start, and the LED blinks.
+
 ## Features
 
 - **Inactivity alert**: The device sends a message when it detects no motion for more than 2 hours between 09:00 and 22:00.
@@ -32,19 +36,42 @@ You need CRuby, CMake, and the `arm-none-eabi` GCC toolchain.
 5. Copy `secret.example.yml` to `/home/mimomaru/secret.yml` on the device, and write the channel access token and the group ID.
 6. Copy `ca.pem` to `/home/mimomaru/ca.pem` on the device.
 7. Run `nmcli` in the shell of the device to set the WiFi network.
-8. Change these items in `/etc/network/wifi.yml` on the device:
+8. Change this item in `/etc/network/wifi.yml` on the device:
 
    ```yaml
    auto_connect: false
-   retry_if_failed: false
-   watchdog: true
    ```
 
 9. Copy `app.rb` to `/home/app.rb` on the device. R2P2 runs this file at startup.
 
-Mimomaru connects to WiFi and tries again after a failure, so R2P2 must not do this.
-If `watchdog` is `false`, one attempt to connect can stop all tasks for 10 seconds.
-This is longer than the watchdog period of Mimomaru (8 seconds), so the device restarts.
+Mimomaru reads the network and the password from `/etc/network/wifi.yml`.
+It connects to WiFi and tries again after a failure, so R2P2 must not do this.
+One attempt stops all tasks for 7 seconds at most.
+This is shorter than the watchdog period (8 seconds).
+Mimomaru does not use `retry_if_failed` and `watchdog` in the file.
+
+### Link
+
+The firmware in `build_config/mimomaru-pico2_w.rb` uses WiFi.
+picoruby-iot can also use a Quectel cellular module.
+To use it, do these steps:
+
+1. Add `picoruby-quectel_cellular` to the build config. The WiFi gems are not necessary.
+2. Add these items to `config.yml`:
+
+   ```yaml
+   link: cellular
+   cellular:
+     unit: "RP2040_UART1"
+     txd_pin: 8
+     rxd_pin: 9
+     apn: "SORACOM.IO"
+     username: "sora"
+     password: "sora"
+   ```
+
+The cellular link is not tested on a device.
+`link: ble` is a stub of picoruby-iot: Mimomaru does not start, and the LED blinks.
 
 ### Maintenance
 
@@ -59,7 +86,7 @@ Run `rake test` to run the tests on PicoRuby. The first run builds PicoRuby for 
 
 | Path                         | Contents                                                |
 |------------------------------|---------------------------------------------------------|
-| `picoruby/`                  | PicoRuby (submodule)                                    |
+| `picoruby/`                  | PicoRuby (submodule). It includes picoruby-iot          |
 | `mrbgems/picoruby-mimomaru/` | The program, as a gem of PicoRuby                       |
 | `build_config/`              | The build configuration, which includes only the necessary gems |
 | `app.rb`                     | The startup file. It loads the settings and runs `Mimomaru` |
@@ -100,16 +127,16 @@ The program runs on R2P2, the PicoRuby firmware. It has three tasks:
                                      |
                                      | time of the last progress
                                      v
-                         +-----------------------+  feed   +----------+
-                         | Watchdog feeder task  |-------->| Watchdog |
+                         +-----------------------+  enable +----------+
+                         | Watchdog task         |-------->| Watchdog |
                          +-----------------------+         +----------+
 ```
 
 - **Sensor task**: Reads the sensor every 0.2 seconds. It continues to read while the main task waits for a response from a server.
   It stops while the device connects to WiFi (7 seconds at most).
-- **Main task**: Checks for inactivity, writes the log, and sends the messages.
-- **Watchdog feeder task**: Feeds the watchdog while the main task makes progress.
-  If the main task makes no progress for 120 seconds, this task stops, and the watchdog restarts the device.
+- **Main task**: Checks for inactivity, writes the log, and sends the messages. `IoT::Runner` runs it.
+- **Watchdog task**: `IoT::Supervisor` enables the watchdog again while each task makes progress.
+  If the main task makes no progress for 120 seconds, or the sensor task for 30 seconds, it stops, and the watchdog restarts the device.
 
 ### Files on the flash memory
 

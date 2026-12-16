@@ -5,8 +5,13 @@ BUILD_NAME = "mimomaru-pico2_w"
 FIRMWARE_DIR = "#{__dir__}/build/firmware"
 TEST_RUBY = "#{PICORUBY_ROOT}/build/picoruby-test/bin/picoruby"
 
-# mimomaru.rb and device.rb need the hardware
-SOURCES = FileList["#{GEM_DIR}/mrblib/mimomaru/*.rb"].exclude(/device\.rb\z/)
+IOT_DIR = "#{PICORUBY_ROOT}/mrbgems/picoruby-iot"
+
+# The tests load picoruby-iot first, in the order of the gem build.
+# mimomaru.rb and device.rb need the hardware.
+SOURCES = ["#{IOT_DIR}/mrblib/iot.rb"] +
+  FileList["#{IOT_DIR}/mrblib/iot/*.rb"].sort +
+  FileList["#{GEM_DIR}/mrblib/mimomaru/*.rb"].exclude(/device\.rb\z/).sort
 
 # The submodules of PicoRuby that the firmware and the tests need
 SUBMODULES = %w[
@@ -66,6 +71,6 @@ task test: TEST_RUBY do
   ENV["RUBY"] = TEST_RUBY
   $LOAD_PATH.unshift "#{PICORUBY_ROOT}/mrbgems/picoruby-picotest/mrblib"
   require "picotest"
-  runner = Picotest::Runner.new("#{GEM_DIR}/test", load_files: SOURCES.to_a, require_name: "json")
+  runner = Picotest::Runner.new("#{GEM_DIR}/test", load_files: SOURCES, require_name: "json")
   exit 1 if 0 < runner.run
 end
