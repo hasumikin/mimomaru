@@ -25,7 +25,10 @@
   - PicoRubyを`picoruby/`にサブモジュールとして入れ、使うコミットを固定する。RP2で`GPIO::HIGH_Z`が使える版（picoruby/picoruby#652を含むmaster）にする
   - みもまるのプログラムは、`mrbgems/picoruby-mimomaru`にpicogemとして置き、ファームウェアに組み込む。バイトコードがフラッシュに置かれるので、RAMを節約できる
   - `build_config/mimomaru-pico2_w.rb`で、`picoruby-mimomaru`と、必要なgemだけを組み込む
+  - IoTデバイスに共通の部品は、PicoRubyの`picoruby-iot`（`IoT`モジュール）を使う。みもまるには、見まもりに固有の部品だけを置く
+  - `picoruby-iot`は通信方式のgemに依存しない。使う通信方式のgem（WiFiなら`picoruby-cyw43`、`picoruby-network`、`picoruby-net-ntp`、`picoruby-net-http`など）は、build_configに書く。書き忘れると実行時に`NameError`になる
 - インターネット接続: 母の家の既存WiFi（2.4GHz）
+  - `picoruby-iot`はモバイル通信（Quectelのモジュール）にも対応する。`config.yml`の`link:`で切り替える。モバイル通信は実機で確かめていない
 - 通知: LINE Messaging API
   - デバイスからHTTPSで直接pushする。中継サーバは置かない
 
@@ -70,8 +73,10 @@
     notification:
       summarize_at: "22:00"
       hours_no_activity: 2
+    link: wifi
     ```
   - 解説：
+    - `link`は通信方式。`wifi`（省略時）、`cellular`、`ble`のどれか。`cellular`では、`cellular:`にUARTのユニットとピン、APNなどを書く。`ble`は`picoruby-iot`のスタブなので、起動しない
     - タイムゾーンを設定可能。PicoRubyのTimeは`+09:00`という記法をそのまま受け付ける
     - 時刻とタイムゾーンは引用符で囲む。囲まないと、YAMLの実装によっては整数として読まれる
     - ログを取る時間帯は9時から22時
@@ -79,7 +84,7 @@
     - 上記時間帯のなかで2時間を超えて活動が検出されなければ、即座にLINEへ通知
 - まとめの内容
   - 時間帯ごとの活動量（9時から22時まで、1時間ごと）。記録の開始より前の時間帯は載せない。「0」と書くと、動きがなかったように読めるため
-  - デバイスの状態（その日の再起動の回数、WiFiの切断、通知の送信失敗）
+  - デバイスの状態（その日の再起動の回数、通信の切断、通知の送信失敗）。通信の切断は、通信方式の名前で書く（「WiFiの切断」、「モバイル通信の切断」）
 - 活動の記録
   - フラッシュに日別のファイルで保存する
   - 検出のたびには書かない。最後の活動時刻は10分ごと、時間帯ごとの活動量は1時間ごとを目安に書く
@@ -95,14 +100,14 @@
   - 再起動したときは、保存した最後の活動時刻から数える
 - 通知の再送
   - 送信に失敗したら、成功するまで再送する。間隔は1分から始め、最大10分まで延ばす
-  - WiFiが切れていれば再接続する
+  - 通信が切れていれば再接続する
   - 通知には発生した日付と時刻を載せる
   - 最初の送信から`X-Line-Retry-Key`（UUID）を付け、再送でも同じキーと本文を使う。二重の通知を防げる。キーは24時間有効
   - HTTPステータスごとの扱い
     - 応答なし（タイムアウト、接続や証明書の失敗）、5xx、429（レート制限）: 再送する
     - 409: 送信済みなので、成功とみなす
     - 429（`You have reached your monthly limit.`）、その他の4xx: 再送しない
-- 故障、停電、WiFi断の検知
+- 故障、停電、通信の切断の検知
   - 22:00のまとめが届かなければ、家族がデバイスの異常とみなす
   - 活動がない日も、まとめは必ず送る
 - 自動復旧
@@ -118,9 +123,9 @@
 - 起動
   - R2P2が起動時に`/home/app.rb`を実行する。`app.rb`は`config.yml`を読み、`Mimomaru.new(config).run`を呼ぶだけにする
   - 次の順に進める
-    1. 設定を確かめる。ファイルが読めないか、値が正しくなければ、LEDを速く点滅させ、そこで止まる
-    2. watchdogとその更新タスクを始める
-    3. WiFiにつなぎ、NTPで時刻を合わせる。成功するまで再試行する
+    1. `IoT::VERSION`と設定を確かめる。`IoT::VERSION`が1でないか、ファイルが読めないか、値が正しくなければ、LEDを速く点滅させ、そこで止まる
+    2. watchdogとその更新タスクを始める（`IoT::Runner#start`と`IoT::Supervisor`）
+    3. 通信につなぎ、時刻を合わせる。成功するまで再試行する。WiFiではNTP、モバイル通信ではモジュールの時計を使う
     4. その日の記録と未送信の通知を読み込む。その日の記録がなければ、いちばん新しい記録から`unresolved`だけを引き継ぐ
     5. センサのタスクを始め、本体のループに入る
 - タスク
@@ -129,10 +134,13 @@
   |---|---|---|
   | センサ | 0.2秒 | GPIO16を読み、活動の状態を更新する |
   | 本体 | 1秒 | 無活動の判定、まとめの作成、記録の保存、通知の送信 |
-  | watchdog更新 | 1秒 | 本体とセンサが進んでいればwatchdogを更新する |
+  | watchdog更新 | 1秒 | 本体とセンサが進んでいればwatchdogを有効にし直す |
 
+  - 本体のループは`IoT::Runner#run`、センサのタスクは`IoT::Runner#add_task`、watchdog更新のタスクは`IoT::Supervisor`が動かす
   - ファイルの読み書きと通信は、本体だけが行う
-  - 本体は120秒（WiFiの接続中は300秒）、センサは30秒進まなければ、watchdogの更新をやめる
+  - 本体は120秒、センサは30秒進まなければ、watchdogの更新をやめる
+  - 時間のかかる処理の前は、本体の上限をその処理の上限だけ延ばす。通信の接続の前は「接続の上限＋120秒」（WiFiは134秒）、送信の前は「送信の上限＋120秒」（WiFiは240秒）
+  - watchdogは更新（feed）ではなく、毎回有効にし直す。R2P2の`/bin/wifi_connect`などがwatchdogを止めることがあるため
   - 進んだかどうかは、時計合わせの影響を受けない起動からの時間で測る
   - USBのコンソールでCtrl-Cを押すと、watchdogを止めてからプログラムを終える
 - タスク間のデータ
@@ -173,36 +181,45 @@
 
   - その日の記録の例
     ```json
-    {"date":"2026-12-14","started_at":1797174000,"last_motion":1797212700,"hours":{"9":12,"10":31},"alerted":false,"unresolved":null,"summary":false,"stuck":false,"reboots":0,"wifi_down":1,"send_errors":0,"errors":0,"free_block":180000}
+    {"date":"2026-12-14","started_at":1797174000,"last_motion":1797212700,"hours":{"9":12,"10":31},"alerted":false,"unresolved":null,"summary":false,"stuck":false,"reboots":0,"link_down":1,"send_errors":0,"errors":0,"free_block":180000}
     ```
+    - `reboots`から`free_block`までは、デバイスの状態（`IoT::Health`）。ファイルには平らなキーで書く
+    - `link_down`は通信の切断の回数。`picoruby-iot`を使う前の版は`wifi_down`と書いていた。古い`wifi_down`は読まない
     - `free_block`は、連続したRAMの空き（バイト）の、その日の最小値。1分ごとに測る
   - 未送信の通知の例
     ```json
     [{"key":"UUID","kind":"alert","at":1797206400,"text":"..."}]
     ```
   - `secret.yml`はGitに入れない。WiFiのパスワードはR2P2の`/etc/network/wifi.yml`に置く
+  - `secret.yml`は送信のたびに読む。RAMにトークンを持ち続けない
   - 新しい通知は、先に`outbox.json`へ書き、そのあとでその日の記録を更新する。途中で電源が切れると二重に届くことはあるが、通知は失われない
   - PicoRubyの`File.rename`は、移動先があると上書きしない。一時ファイルからの置き換えは使わず、同じファイルに直接書く
 - WiFiの接続
-  - 接続には`/bin/wifi_connect`を使う。`wifi.yml`は`auto_connect: false`、`retry_if_failed: false`、`watchdog: true`にする
-  - `auto_connect: true`と`retry_if_failed: true`の組み合わせでは、WiFiにつながるまでプログラムが始まらない
-  - 接続の処理は最大7秒、すべてのタスクを止める。そのあいだの動きは取りこぼすことがある
-  - `/bin/wifi_connect`は終わるときにwatchdogを止める。戻ったら必ず有効にし直す
+  - 接続には`IoT::WiFiLink`を使う。`/bin/wifi_connect`は使わず、`Network::WiFi`を直接呼ぶ
+  - WiFiの名前とパスワードは、`IoT::WiFiLink.load`が`/etc/network/wifi.yml`から読む。パスワードの復号は`/bin/wifi_connect`と同じ
+  - `wifi.yml`は`auto_connect: false`にする。`auto_connect: true`では、起動時にR2P2が先に接続する。`retry_if_failed`と`watchdog`は使わない
+  - 接続の処理は最大7秒、すべてのタスクを止める。そのあいだの動きは取りこぼすことがある。watchdogの約8.3秒より短い
+  - 接続の監視と再試行は`IoT::LinkKeeper`が行う。失敗したら、1分から最大10分の間隔で再試行する。切断を見つけたら、その日の`link_down`を1つ増やす
 - 通知の送信
   - `kind`は`alert`、`resume`、`summary`の3種類
-  - 再送のキーは`Random.urandom`で作る
+  - 未送信の通知の管理と再送の間隔は`IoT::Outbox`、HTTPSの送信は`IoT::HttpsTransport`が行う。LINEに固有の部分（宛先、ヘッダ、応答の扱い）は`Mimomaru::LineTransport`に置く
+  - 再送のキーは`Random.uuid`（`picoruby-random`の`Random::Formatter`）で作る
   - 再起動しても、`outbox.json`のキーと本文で再送を続ける。再送の間隔は1分に戻る
   - 古いものから順に送る。先頭の通知が再送を待つあいだは、あとの通知も待つ
-  - 未送信の通知は20件まで。超えたら古いものから捨てる。長いWiFiの切断でRAMが足りなくなるのを防ぐ
+  - 未送信の通知は20件まで。超えたら古いものから捨てる。長い通信の切断でRAMが足りなくなるのを防ぐ
 - センサの異常
   - Highが30分以上続いたら、まとめの「デバイスの状態」に書く。GPIO16の固着を見つけるため
 - 例外
-  - 本体のループは、1周ごとに`StandardError`を受け止め、回数を記録して続ける。60回続けて失敗したら本体を終え、watchdogの再起動に任せる
+  - 本体のループは、1周ごとに`StandardError`を受け止め、回数を記録して続ける。60回続けて失敗したら本体を終え、watchdogの再起動に任せる（`IoT::Runner#run`）
   - メモリ不足などでタスクが終わったときは、watchdogの再起動に任せる
 - ソースの構成
   - プログラムのクラスは、すべて`Mimomaru`クラスの中に置く
-  - 判定とまとめの作成は、時刻を引数で受け取る部品にし、PCでテストする
-  - GPIO、WiFi、LINEを扱う部分は別のファイルに分け、実機で確かめる
+  - みもまるに置くもの: センサ、活動の判定、その日の記録、通知の文面、LINEの規則、設定、部品の組み立て
+  - `picoruby-iot`から使うもの: 時刻の計算（`LocalTime`）、ファイルの保存（`JsonFile`、`DailyFiles`）、未送信の通知（`Outbox`）、再送の間隔（`Backoff`）、通信の維持（`LinkKeeper`）、時計（`Clock`）、本体のループ（`Runner`）、watchdog（`Supervisor`）、LEDの点滅（`Blinker`）
+  - 通信方式は`Link`、`TimeSource`、`Transport`の3つの部品で差し替える。`mimomaru.rb`が`config.yml`の`link:`で選ぶ
+  - `picoruby-iot`は破壊的な変更で`IoT::VERSION`（整数）を1つ増やす。みもまるは`IoT::VERSION == 1`のときだけ動く
+  - 判定とまとめの作成は、時刻を引数で受け取る部品にし、PCでテストする。PCのテストは`picoruby-iot`のファイルを先に読み込む
+  - GPIOと`mimomaru.rb`（部品の組み立て）は、実機で確かめる
 
 ## 導入の流れ
 1. 実機での確認（「検討事項」の項目）
@@ -221,3 +238,7 @@
 - 実際に置く高さ、向き、距離で、母が通ったときにSB412Aが検出することを確かめる
 - 長時間動かしても、GPIO16がHighに固着しないことを試運転で確かめる。固着すると活動が続いているように見え、無活動の通知が届かない
 - 本体の処理が`NoMemoryError`などで止まったとき、watchdogで再起動して復旧することを試運転で確かめる
+- `picoruby-iot`を使う版を実機で確かめる。今の試運転は、その前の版で動いている
+  - `IoT::WiFiLink`での接続、切断、復帰
+  - NTP、LINEへの送信、watchdog
+  - RAMの空き（`free_block`）が前の版と比べて減りすぎないこと
