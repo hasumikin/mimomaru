@@ -1,4 +1,5 @@
 /build/
+config.yml
 secret.yml
 # The datasheet of the sensor. Its maker owns it.
 SB412A_*.pdf
