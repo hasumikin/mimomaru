@@ -31,24 +31,45 @@ You need CRuby, CMake, and the `arm-none-eabi` GCC toolchain.
 
 1. Run `rake setup` to check out PicoRuby and the submodules that the build needs.
 2. Run `rake firmware` to build the firmware. The UF2 file is in `build/firmware`.
-3. Write the UF2 file to the Pico 2 W.
-4. Copy `config.example.yml` to `/home/mimomaru/config.yml` on the device, and change the settings.
-5. Copy `secret.example.yml` to `/home/mimomaru/secret.yml` on the device, and write the channel access token and the group ID. See [LINE](#line).
-6. Copy `ca.pem` to `/home/mimomaru/ca.pem` on the device.
-7. Run `nmcli` in the shell of the device to set the WiFi network.
-8. Change this item in `/etc/network/wifi.yml` on the device:
-
-   ```yaml
-   auto_connect: false
-   ```
-
-9. Copy `app.rb` to `/home/app.rb` on the device. R2P2 runs this file at startup.
+3. Hold the BOOTSEL button of the Pico 2 W, and connect it to the PC with USB. A USB drive appears.
+4. Copy the UF2 file to the drive. The device restarts with the new firmware.
+5. Open the serial console of the device (`/dev/ttyACM0` on Linux). The shell of R2P2 starts.
+6. Run `nmcli` in the shell to set the WiFi network. Answer `n` to "Auto Connect?", "Retry if failed?", and "Use Watchdog?".
+7. Run `mkdir /home/mimomaru` in the shell.
+8. Copy `config.example.yml` to `config.yml` on the PC, and change the settings.
+9. Copy `secret.example.yml` to `secret.yml` on the PC, and write the channel access token and the group ID. See [LINE](#line).
+10. Copy the files to the device. See [Copy the files](#copy-the-files).
+11. Connect the USB cable again to restart the device, and open the serial console.
+12. Make sure that the console shows "Mimomaru started".
 
 Mimomaru reads the network and the password from `/etc/network/wifi.yml`.
 It connects to WiFi and tries again after a failure, so R2P2 must not do this.
 One attempt stops all tasks for 7 seconds at most.
 This is shorter than the watchdog period (8 seconds).
 Mimomaru does not use `retry_if_failed` and `watchdog` in the file.
+
+### Copy the files
+
+PicoRuby has a tool that sends a file to the shell of R2P2. The tool runs on PicoRuby for the PC.
+
+1. Run `rake test` one time. It builds PicoRuby for the PC.
+2. Make sure that the shell of the device shows its prompt.
+3. Close the serial console. The tool needs the same port.
+4. Run these commands on the PC. Copy `app.rb` last, because R2P2 runs `/home/app.rb` at startup.
+
+   ```sh
+   put() {
+     picoruby/build/picoruby-test/bin/picoruby \
+       picoruby/mrbgems/picoruby-picomodem/tools/picomodem.rb \
+       -d /dev/ttyACM0 put "$1" "$2"
+   }
+   put config.yml /home/mimomaru/config.yml
+   put secret.yml /home/mimomaru/secret.yml
+   put ca.pem /home/mimomaru/ca.pem
+   put app.rb /home/app.rb
+   ```
+
+The tool shows one `put` line for each file that it copies correctly.
 
 ### LINE
 
