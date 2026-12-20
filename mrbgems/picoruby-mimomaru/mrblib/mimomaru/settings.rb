@@ -14,6 +14,8 @@ class Mimomaru
     attr_reader :cellular
     # The GPIO number of the sensor output
     attr_reader :sensor_pin
+    # true (the default) if the LED shows each detection
+    attr_reader :sensor_led
 
     # config: the Hash that YAML.load returns for config.yml
     def initialize(config)
@@ -37,7 +39,11 @@ class Mimomaru
       @link = config["link"] || "wifi"
       raise ArgumentError, "link must be wifi, cellular or ble" unless LINKS.include?(@link)
       @cellular = @link == "cellular" ? parse_cellular(config) : nil
-      @sensor_pin = parse_sensor_pin(config["sensor"])
+      # The sensor section is optional
+      sensor = config["sensor"] || {}
+      raise ArgumentError, "sensor must have the items pin and led" unless sensor.is_a?(Hash)
+      @sensor_pin = parse_sensor_pin(sensor["pin"])
+      @sensor_led = parse_sensor_led(sensor["led"])
     end
 
     def tz_offset
@@ -112,14 +118,16 @@ class Mimomaru
       cellular
     end
 
-    # The sensor section is optional
-    def parse_sensor_pin(sensor)
-      return SENSOR_PIN if sensor.nil?
-      raise ArgumentError, "sensor must have the item pin" unless sensor.is_a?(Hash)
-      pin = sensor["pin"]
+    def parse_sensor_pin(pin)
       return SENSOR_PIN if pin.nil?
       raise ArgumentError, "sensor.pin must be a GPIO number" unless pin.is_a?(Integer) && 0 <= pin
       pin
+    end
+
+    def parse_sensor_led(led)
+      return true if led.nil?
+      raise ArgumentError, "sensor.led must be true or false" unless led == true || led == false
+      led
     end
   end
 end

@@ -244,6 +244,16 @@ Do not commit the token or the WiFi password to this repository.
 - Make sure that you do not exchange VBUS and VOUT. 5 V on GPIO16 can damage the Pico 2 W.
 - To use a different GPIO, set `sensor.pin` in `config.yml`. The default is 16.
 
+### Check of the sensor
+
+When the sensor detects motion, the LED of the Pico 2 W flashes one time.
+The serial console also shows a line such as `Motion 14:03:21`.
+Use them to check the wiring and the direction of the sensor.
+
+The sensor holds its output for 2 to 4 seconds. Mimomaru shows this as one detection.
+To turn off the flash, set `sensor.led` in `config.yml` to `false`. The console still shows the line.
+With the cellular link, the LED does not flash.
+
 ### How to read the sensor
 
 On the A2 stepping of RP2350, the input pin can stay HIGH after the sensor output returns to LOW (erratum RP2350-E9).

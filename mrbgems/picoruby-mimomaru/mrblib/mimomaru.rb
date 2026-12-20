@@ -44,7 +44,7 @@ class Mimomaru
       end
       if runner.running?
         app.start
-        start_sensor_task(runner, app, clock, settings.sensor_pin)
+        start_sensor_task(runner, app, clock, settings)
         puts "Mimomaru started"
         runner.run(on_error: Proc.new { app.monitor.record.health.errors += 1 }) { app.tick }
       end
@@ -84,12 +84,22 @@ class Mimomaru
     end
   end
 
-  def start_sensor_task(runner, app, clock, pin)
+  def start_sensor_task(runner, app, clock, settings)
     monitor = app.monitor
-    sensor = Sensor.new(pin)
+    sensor = Sensor.new(settings.sensor_pin)
+    signal = MotionSignal.new(settings, settings.sensor_led ? motion_led : nil)
     runner.add_task("sensor", interval_ms: SENSOR_INTERVAL_MS, limit: SENSOR_LIMIT) do
-      monitor.observe(clock.now, sensor.high?)
+      now = clock.now
+      high = sensor.high?
+      monitor.observe(now, high)
+      signal.update(now, high)
     end
+  end
+
+  # The LED of Pico W, or nil if the WiFi chip does not run (another link)
+  def motion_led
+    return nil unless Object.const_defined?(:CYW43) && CYW43.initialized?
+    CYW43::GPIO.new(CYW43::GPIO::LED_PIN)
   end
 
   # Show an error on the LED of Pico W until Ctrl-C
