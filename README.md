@@ -16,8 +16,9 @@ With another version, Mimomaru does not start, and the LED blinks.
 ## Features
 
 - **Inactivity alert**: The device sends a message when it detects no motion for more than 2 hours between 09:00 and 22:00.
-- **Resume message**: The device sends a message when it detects motion again after an alert.
+- **Resume message**: The device sends a message when it detects motion again after an alert. It sends the message at once, also at night.
 - **Daily summary**: At 22:00, the device sends the activity of each hour and the state of the device.
+  The summary also shows the activity of the night before, from 22:00 to 09:00.
 
 If the daily summary does not arrive, the family knows that the device has a problem.
 The cause can be a fault, a power failure, or a loss of the WiFi connection.

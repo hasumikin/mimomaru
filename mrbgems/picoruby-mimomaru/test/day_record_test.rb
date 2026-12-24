@@ -3,6 +3,7 @@ class DayRecordTest < Picotest::Test
     record = Mimomaru::DayRecord.new("2026-12-14", 1797174000)
     record.last_motion = 1797206400
     record.add_minute(9)
+    record = Mimomaru::DayRecord.resume(record.to_h.merge("hours_before" => { "23" => 2 }), "2026-12-14", 0)
     record.alerted = true
     record.unresolved = 1797206500
     record.health.reboots = 2
@@ -54,5 +55,18 @@ class DayRecordTest < Picotest::Test
     assert_false(following.summary)
     assert_equal(0, following.health.reboots)
     assert_equal({}, following.hours)
+    assert_equal(1, following.minutes_before(9))
+    assert_equal(0, following.minutes_before(10))
+  end
+
+  def test_resume_on_the_next_day
+    saved = { "date" => "2026-12-14", "hours" => { "23" => 4 }, "unresolved" => 50 }
+    record = Mimomaru::DayRecord.resume(saved, "2026-12-15", 100, "2026-12-14")
+    assert_equal(4, record.minutes_before(23))
+    assert_equal(50, record.unresolved)
+    saved["hours_before"] = { "22" => 1 }
+    record = Mimomaru::DayRecord.resume(saved, "2026-12-16", 100, "2026-12-15")
+    assert_equal({}, record.hours_before)
+    assert_equal(50, record.unresolved)
   end
 end

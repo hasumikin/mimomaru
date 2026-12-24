@@ -16,7 +16,9 @@ class Mimomaru
       @last_minute = nil
     end
 
-    # high: true if the sensor output is HIGH
+    # high: true if the sensor output is HIGH. The record keeps the motion of
+    # all hours: the summary shows the night, and the resume message does not
+    # wait for the log hours.
     def observe(now, high)
       unless high
         @high_since = nil
@@ -25,7 +27,6 @@ class Mimomaru
       record = @record
       high_since = (@high_since ||= now)
       record.stuck = true if STUCK_LIMIT <= now - high_since
-      return unless @settings.logging?(now)
       record.last_motion = now
       minute = now / 60
       if minute != @last_minute

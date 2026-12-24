@@ -43,7 +43,8 @@ class Mimomaru
       now = @clock.now
       date = @settings.date(now)
       saved = @files.newest
-      record = DayRecord.resume(saved, date, now)
+      yesterday = @settings.date(@settings.midnight(now) - 1)
+      record = DayRecord.resume(saved, date, now, yesterday)
       record.health.reboots += 1 if saved.is_a?(Hash) && saved["date"] == date
       @monitor = ActivityMonitor.new(@settings, record)
       @outbox = IoT::Outbox.new(@outbox_store)

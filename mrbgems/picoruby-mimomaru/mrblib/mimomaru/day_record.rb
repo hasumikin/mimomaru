@@ -1,7 +1,10 @@
 class Mimomaru
   # The record of one day. The device saves it as log/YYYY-MM-DD.json.
   class DayRecord
-    attr_reader :date, :started_at, :hours
+    # hours: the minutes with motion in each hour of the day, all 24 hours
+    # hours_before: hours of the day before, for the night in the summary.
+    #   Empty if the device did not record the day before.
+    attr_reader :date, :started_at, :hours, :hours_before
     attr_accessor :last_motion  # epoch, or nil if there is no motion yet
     attr_accessor :alerted      # true after the alert for the current inactivity
     attr_accessor :unresolved   # epoch of an alert without a resume message, or nil
@@ -13,12 +16,15 @@ class Mimomaru
 
     # Return the record to use at startup.
     # saved is the Hash of the newest file, or nil if there is no file.
-    def self.resume(saved, date, now)
+    # yesterday: the date of the day before, such as "2026-12-13"
+    def self.resume(saved, date, now, yesterday = nil)
       return self.new(date, now) unless saved.is_a?(Hash)
       if saved["date"] == date
         self.new(date, saved["started_at"] || now, saved)
       else
-        self.new(date, now, { "unresolved" => saved["unresolved"] })
+        carried = { "unresolved" => saved["unresolved"] }
+        carried["hours_before"] = saved["hours"] if saved["date"] == yesterday
+        self.new(date, now, carried)
       end
     end
 
@@ -27,6 +33,7 @@ class Mimomaru
       @started_at = started_at
       @last_motion = saved["last_motion"]
       @hours = saved["hours"] || {}
+      @hours_before = saved["hours_before"] || {}
       @alerted = saved["alerted"] || false
       @unresolved = saved["unresolved"]
       @summary = saved["summary"] || false
@@ -34,14 +41,19 @@ class Mimomaru
       @health = IoT::Health.new(saved)
     end
 
-    # The record of the next day takes over only the open alert.
+    # The record of the next day takes over the open alert and the hours.
     def next_day(date, now)
-      DayRecord.new(date, now, { "unresolved" => @unresolved })
+      DayRecord.new(date, now, { "unresolved" => @unresolved, "hours_before" => @hours })
     end
 
     # Number of minutes with motion in the hour
     def minutes(hour)
       @hours[hour.to_s] || 0
+    end
+
+    # Number of minutes with motion in the hour of the day before
+    def minutes_before(hour)
+      @hours_before[hour.to_s] || 0
     end
 
     def add_minute(hour)
@@ -55,6 +67,7 @@ class Mimomaru
         "started_at" => @started_at,
         "last_motion" => @last_motion,
         "hours" => @hours,
+        "hours_before" => @hours_before,
         "alerted" => @alerted,
         "unresolved" => @unresolved,
         "summary" => @summary,

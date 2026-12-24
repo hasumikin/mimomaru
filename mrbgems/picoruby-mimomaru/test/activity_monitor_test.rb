@@ -17,7 +17,8 @@ class ActivityMonitorTest< Picotest::Test
   end
 
   def start(now, saved = nil)
-    record = Mimomaru::DayRecord.resume(saved, @settings.date(now), now)
+    yesterday = @settings.date(@settings.midnight(now) - 1)
+    record = Mimomaru::DayRecord.resume(saved, @settings.date(now), now, yesterday)
     @monitor = Mimomaru::ActivityMonitor.new(@settings, record)
   end
 
@@ -49,10 +50,31 @@ class ActivityMonitorTest< Picotest::Test
     assert_equal(["alert"], kinds(at(12, 30, 1)))
   end
 
-  def test_motion_before_the_log_hours_is_ignored
+  # The record keeps the motion, but the inactivity counts from 09:00
+  def test_motion_before_the_log_hours
     move(at(8, 59))
-    assert_nil(@monitor.record.last_motion)
+    assert_equal(at(8, 59), @monitor.record.last_motion)
+    assert_equal(1, @monitor.record.minutes(8))
     assert_equal(["alert"], kinds(at(11, 0, 1)))
+  end
+
+  def test_motion_after_the_log_hours
+    move(at(20, 30))
+    assert_equal(["summary"], kinds(at(22, 0)))
+    move(at(23, 30))
+    assert_equal(1, @monitor.record.minutes(23))
+    assert_equal([], kinds(at(23, 59)))
+  end
+
+  def test_resume_at_night
+    move(at(19, 50))
+    assert_equal(["alert"], kinds(at(21, 50, 1)))
+    assert_equal(["summary"], kinds(at(22, 0)))
+    move(at(23, 0))
+    messages = @monitor.check(at(23, 0, 5))
+    assert_equal(["resume"], messages.map { |m| m["kind"] })
+    assert_equal(at(23, 0), messages[0]["at"])
+    assert_equal([], kinds(at(23, 1)))
   end
 
   def test_no_alert_outside_the_log_hours
@@ -82,11 +104,20 @@ class ActivityMonitorTest< Picotest::Test
     assert_equal(["summary"], kinds(at(22, 0)))
     assert_equal([], kinds(at(0, 0, 0, 1)))
     assert_equal("2026-12-15", @monitor.record.date)
-    move(at(7, 0, 0, 1))
-    assert_equal([], kinds(at(7, 0, 5, 1)))
+    move(at(3, 0, 0, 1))
+    assert_equal(["resume"], kinds(at(3, 0, 5, 1)))
     move(at(9, 10, 0, 1))
-    assert_equal(["resume"], kinds(at(9, 10, 5, 1)))
-    assert_equal([], kinds(at(9, 11, 0, 1)))
+    assert_equal([], kinds(at(9, 10, 5, 1)))
+  end
+
+  def test_next_day_keeps_the_hours
+    move(at(21, 0))
+    move(at(23, 0))
+    kinds(at(0, 0, 0, 1))
+    record = @monitor.record
+    assert_equal(1, record.minutes_before(21))
+    assert_equal(1, record.minutes_before(23))
+    assert_equal(0, record.minutes(23))
   end
 
   def test_next_day_alert_again
@@ -139,8 +170,17 @@ class ActivityMonitorTest< Picotest::Test
     start(at(8, 0, 0, 1), @monitor.record.to_h)
     assert_nil(@monitor.record.last_motion)
     assert_equal({}, @monitor.record.hours)
-    move(at(9, 5, 0, 1))
-    assert_equal(["resume"], kinds(at(9, 5, 5, 1)))
+    move(at(8, 5, 0, 1))
+    assert_equal(["resume"], kinds(at(8, 5, 5, 1)))
+  end
+
+  def test_restart_on_the_next_day_keeps_the_hours
+    move(at(23, 0))
+    start(at(1, 0, 0, 1), @monitor.record.to_h)
+    assert_equal(1, @monitor.record.minutes_before(23))
+    # Two days later, the hours are not of the day before
+    start(at(1, 0, 0, 2), @monitor.record.to_h)
+    assert_equal({}, @monitor.record.hours_before)
   end
 
   def test_minutes_with_motion
