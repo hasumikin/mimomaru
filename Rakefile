@@ -27,7 +27,11 @@ task default: :test
 
 desc "Check out PicoRuby and the submodules that the build needs"
 task :setup do
-  sh "git", "-C", __dir__, "submodule", "update", "--init", "picoruby"
+  # Check out PicoRuby only the first time. An update of the submodule
+  # would move a checked-out PicoRuby back to the commit in this repository.
+  unless File.exist?("#{PICORUBY_ROOT}/.git")
+    sh "git", "-C", __dir__, "submodule", "update", "--init", "picoruby"
+  end
   sh "git", "-C", PICORUBY_ROOT, "submodule", "update", "--init", "--recursive", "--depth", "1", *SUBMODULES
 end
 
